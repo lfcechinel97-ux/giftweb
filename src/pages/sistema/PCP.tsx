@@ -43,6 +43,8 @@ import {
   TAG_CONFERIR_PAGAMENTO, TAG_PAGO_100_CARTAO, TAG_PAGO_100_PIX, TAG_COBRAR_50_FALTA,
   semAcento, isPagamentoCartao, isPagamentoPix, isPixMetade, isBoletoOuTransferencia, pagoAutomatico,
   tagPagamentoExpedicao, agruparVolumesEmTags,
+  TERCEIRIZADA_TRIGGER, TAG_PROD_GALPAO, TAG_TERCEIRIZADA_PREFIXO, TAG_COLETAR_TERCEIRIZADA, TAGS_PENDENCIA_TESTE,
+  COLUNAS_PRODUZIR, classificarProducao, type LocalProducao,
 } from "@/lib/pcpRegras";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -55,7 +57,6 @@ type PcpStatus =
   | "em_producao" | "em_producao_terceirizada" | "producao_finalizada" | "inserir_medidas"
   | "aguardando_coleta" | "enviado";
 
-type LocalProducao = "interna" | "terceirizada" | "fornecedor_para_terceirizada";
 
 /** Etapas em que o painel do item mostra os dados de envio do cliente. */
 const ETAPAS_ENVIO = ["inserir_medidas", "aguardando_coleta", "enviado"];
@@ -206,27 +207,18 @@ const STATUS_COLS: { value: PcpStatus; label: string; color: string; corFundo: s
 
 const STATUS_MAP = Object.fromEntries(STATUS_COLS.map(c => [c.value, c])) as Record<string, typeof STATUS_COLS[number]>;
 
-const TERCEIRIZADA_TRIGGER: LocalProducao[] = ["terceirizada", "fornecedor_para_terceirizada"];
 
 /* Etiquetas automáticas do fluxo — nomes fixos de propósito (não são texto
    livre do vendedor), o código procura essas strings exatas pra decidir o
    que mostrar/esconder em cada etapa. */
-const TAG_PROD_GALPAO = "PROD. GALPÃO";
-const TAG_TERCEIRIZADA_PREFIXO = "TERCEIRIZADA";
 /* Produção Finalizada / Agrupamento: item terceirizado que terminou fica com
    esta tag até sair da coluna -- avisa que já pode buscar na terceirizada. */
-const TAG_COLETAR_TERCEIRIZADA = "COLETAR TERCEIRIZADA";
 /* Pendências do Aguardando Teste Galpão (saem sozinhas quando o card
    sai dessa coluna). */
-const TAGS_PENDENCIA_TESTE = ["AGUARDANDO VETORIZAÇÃO", "AGUARDANDO CARTELA"];
 
 /** Galpão ou Terceirizada, pelo que já está gravado no item -- usada para
     reenviar o item pra coluna certa em passos automáticos (aprovar/recusar
     teste), não mais para filtrar o quadro (isso virou coluna separada). */
-const classificarProducao = (r: Pick<PcpRow, "local_producao" | "tags">): "galpao" | "terceirizada" =>
-  r.local_producao === "terceirizada" || (r.tags ?? []).some(t => t.toUpperCase().startsWith(TAG_TERCEIRIZADA_PREFIXO))
-    ? "terceirizada"
-    : "galpao";
 
 /** As duas colunas de teste, e as duas de produção -- qualquer código que
     trata "a etapa de teste" ou "a etapa de produção" precisa considerar as
@@ -253,7 +245,6 @@ const chaveOrdenacao = (modo: OrdemColuna, rows: PcpRow[]): number => {
   return valores.length ? Math.min(...valores) : Infinity;
 };
 
-const COLUNAS_PRODUZIR = ["em_producao", "em_producao_terceirizada"];
 
 const TAG_COBRAR_RESTANTE = "COBRAR 50% RESTANTE";
 const TAG_PAGO_CARTAO = "PAGO CARTÃO";

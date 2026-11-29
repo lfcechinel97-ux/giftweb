@@ -42,7 +42,7 @@ const cliente = {
 
 const ctx = (extra: Partial<ContextoAssistente> = {}): ContextoAssistente => ({
   clientes: [cliente], vendedorId: "v1", usuarioNome: "Luiz", anexos: [],
-  addCliente: vi.fn(), addOrcamento: vi.fn(), baixarPdf: vi.fn(async () => undefined), ...extra,
+  addCliente: vi.fn(), addOrcamento: vi.fn(), baixarPdf: vi.fn(async () => undefined), aprovarOrcamento: vi.fn(async () => null), ...extra,
 });
 
 beforeEach(() => { linhasPcp.length = 0; updates.length = 0; rpcs.length = 0; });
@@ -128,5 +128,50 @@ describe("teste", () => {
     expect(r2.rascunho.alvos.map(a => a.produto_nome)).toEqual(["Mochila"]);
     await executarRascunho(r2.rascunho, ctx({ anexos: [foto] }));
     expect(updates[0].patch).toMatchObject({ teste_anexo_url: "https://x/teste.jpg", tags: ["X", "TESTE ENVIADO"] });
+  });
+});
+
+describe("mover_etapa", () => {
+  it("coletado e enviado: só itens da Expedição, com dados do pedido no cartão", async () => {
+    linhasPcp.push(
+      linha({ status: "aguardando_coleta", coluna_pcp: "aguardando_coleta", pedido_total: 2575.16 }),
+      linha({ producao_id: "i2", item_posicao: 2, status: "a_produzir", coluna_pcp: "em_producao" }),
+    );
+    const r = await executarFerramenta("mover_etapa", JSON.stringify({ numero: "100432", etapa: "coletado_enviado" }), ctx());
+    if (r.rascunho?.tipo !== "mover") throw new Error(String(r.paraIa.erro));
+    expect(r.rascunho.alvos.map(a => a.producao_id)).toEqual(["i1"]);
+    expect(r.paraIa.ficam_de_fora).toHaveLength(1);
+    await executarRascunho(r.rascunho, ctx());
+    expect(rpcs[0]).toMatchObject({ p_producao_id: "i1", p_status: "coletado_enviado" });
+  });
+
+  it("bloqueia produção finalizada sem a foto da produção", async () => {
+    linhasPcp.push(linha({ status: "a_produzir", coluna_pcp: "em_producao", producao_anexo_url: null }));
+    const r = await executarFerramenta("mover_etapa", JSON.stringify({ numero: "100432", etapa: "producao_finalizada" }), ctx());
+    expect(String(r.paraIa.erro)).toMatch(/Produção Finalizada/);
+  });
+
+  it("produção finalizada de terceirizado ganha COLETAR TERCEIRIZADA", async () => {
+    linhasPcp.push(linha({ status: "a_produzir_terceirizada", coluna_pcp: "em_producao_terceirizada", producao_anexo_url: "x", tags: ["TERCEIRIZADA ABC"], local_producao: "terceirizada" }));
+    const r = await executarFerramenta("mover_etapa", JSON.stringify({ numero: "100432", etapa: "producao_finalizada" }), ctx());
+    await executarRascunho(r.rascunho!, ctx());
+    expect(updates[0].patch.tags).toEqual(["TERCEIRIZADA ABC", "COLETAR TERCEIRIZADA"]);
+    expect(rpcs[0]).toMatchObject({ p_status: "producao_finalizada" });
+  });
+});
+
+describe("responder_teste", () => {
+  it("aprovado: TESTE APROVADO e vai para A Produzir", async () => {
+    linhasPcp.push(linha({ status: "aguardando_aprovacao_teste", coluna_pcp: "teste_enviado", tags: ["PROD. GALPÃO", "TESTE ENVIADO"] }));
+    const r = await executarFerramenta("responder_teste", JSON.stringify({ numero: "100432", resultado: "aprovado" }), ctx());
+    await executarRascunho(r.rascunho!, ctx());
+    expect(updates[0].patch.tags).toEqual(["PROD. GALPÃO", "TESTE APROVADO"]);
+    expect(rpcs[0]).toMatchObject({ p_status: "a_produzir" });
+  });
+
+  it("recusado sem motivo: pergunta o motivo", async () => {
+    linhasPcp.push(linha({ status: "aguardando_aprovacao_teste", coluna_pcp: "teste_enviado" }));
+    const r = await executarFerramenta("responder_teste", JSON.stringify({ numero: "100432", resultado: "recusado" }), ctx());
+    expect(String(r.paraIa.erro)).toMatch(/motivo/);
   });
 });

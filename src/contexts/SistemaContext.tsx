@@ -838,6 +838,12 @@ export const SistemaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const aprovarOrcamento = useCallback(async (id: string): Promise<Pedido | null> => {
     let orcamento = data.orcamentos.find(o => o.id === id);
+    /* Fora da página carregada da lista (ex.: aprovado pelo assistente do
+       chat, pelo número): lê o orçamento completo do banco. */
+    if (!orcamento) {
+      const { data: full } = await supabase.rpc("sistema_get_orcamento", { p_id: id });
+      orcamento = full ? mapOrcamento(full as any) : undefined;
+    }
     if (!orcamento || orcamento.status !== "aberto") return null;
     if (aprovandoRef.current.has(id)) return null;
     aprovandoRef.current.add(id);

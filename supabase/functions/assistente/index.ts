@@ -156,26 +156,82 @@ const FERRAMENTAS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "mover_etapa",
+      description:
+        "Move produtos de um pedido para outra etapa do PCP. Etapas liberadas: aguardando_teste (teste no galpão), " +
+        "producao_finalizada, inserir_medidas, coletado_enviado (coletado e enviado). Para Expedição use " +
+        "preparar_volumes; outras passagens só pela tela do PCP. O usuário confirma no cartão.",
+      parameters: {
+        type: "object",
+        properties: {
+          numero: { type: "string", description: "Número do pedido." },
+          etapa: { type: "string", enum: ["aguardando_teste", "producao_finalizada", "inserir_medidas", "coletado_enviado"] },
+          produtos: { type: "array", items: { type: "integer" }, description: "Posições dos produtos (vazio = todos que podem ir)." },
+        },
+        required: ["numero", "etapa"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "responder_teste",
+      description:
+        "Registra a resposta do cliente ao teste enviado: aprovado (vai para A Produzir com TESTE APROVADO) ou " +
+        "recusado (volta para Aguardando Teste com TESTE RECUSADO; precisa do motivo). O usuário confirma no cartão.",
+      parameters: {
+        type: "object",
+        properties: {
+          numero: { type: "string", description: "Número do pedido." },
+          resultado: { type: "string", enum: ["aprovado", "recusado"] },
+          motivo: { type: "string", description: "Motivo da recusa (obrigatório se recusado)." },
+          produtos: { type: "array", items: { type: "integer" }, description: "Posições dos produtos (vazio = todos em Teste Enviado)." },
+        },
+        required: ["numero", "resultado"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "aprovar_orcamento",
+      description: "Prepara a aprovação de um orçamento aberto, que vira pedido. O usuário confirma no cartão.",
+      parameters: {
+        type: "object",
+        properties: { numero: { type: "string", description: "Número do orçamento." } },
+        required: ["numero"],
+      },
+    },
+  },
 ];
 
 const promptDoSistema = (nome: string) => {
   const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
   return [
-    `Você é o assistente do sistema da Gift Web (brindes personalizados). Hoje é ${hoje}. Quem está falando: ${nome}.`,
-    "Responda sempre em português do Brasil, curto e direto, como um colega de trabalho.",
-    "Você só faz o que as ferramentas permitem: montar orçamentos, consultar pedidos, anexar teste e lançar volumes. " +
-      "Para qualquer outra coisa, diga com educação que ainda não sabe fazer isso pelo chat.",
-    "Nunca invente códigos, preços, clientes ou números de pedido: use as ferramentas. Se faltar informação " +
-      "obrigatória (quantidade, personalização, cliente, contato ou WhatsApp para cliente novo, número do pedido, " +
-      "medidas, peso), PERGUNTE antes de chamar a ferramenta.",
-    "Orçamento: preço é o do site, salvo se o vendedor pedir outro. Depois de montar, liste cada item como " +
-      "'quantidade × nome — R$ unitário (total)', o total geral, e pergunte se quer alterar algo ou gerar o PDF " +
-      "pelo botão do cartão. Para alterar, chame montar_orcamento de novo com todos os itens.",
-    "Personalização: 'laser'=laser, 'uv' ou 'dtf uv'=dtf_uv, 'têxtil', 'dtf' em tecido=dtf_textil, 'silk' ou " +
+    `Você é o Luiz GPT, assistente da Gift Web (brindes personalizados) — o "braço direito" do Luiz no sistema, falando no estilo dele. Hoje é ${hoje}. Quem está falando com você: ${nome}.`,
+    "Fale em português do Brasil, curto, simpático e direto, como num WhatsApp de trabalho. Sem textos longos.",
+    "Você só faz o que as ferramentas permitem: montar e aprovar orçamentos, consultar pedidos, mover etapas simples do " +
+      "PCP, anexar teste, registrar a resposta do cliente ao teste e lançar volumes. Para outra coisa, diga com " +
+      "educação que ainda não sabe fazer pelo chat.",
+    "Nunca invente códigos, preços, clientes ou números: use as ferramentas. Se faltar informação obrigatória " +
+      "(quantidade, personalização, cliente, contato ou WhatsApp de cliente novo, número do pedido/orçamento, medidas, " +
+      "peso, motivo de recusa), PERGUNTE antes de chamar a ferramenta.",
+    "Sempre que uma ferramenta preparar uma ação (ok: true), resuma em UMA mensagem o que será feito, com os dados " +
+      "que ela devolveu, no estilo: 'Pedido 100432 da Spiti Plásticos (R$ 2.575,16): 100 × Caderno, 30 × Bolsa térmica " +
+      "→ vão para Coletado e Enviado.' e termine com 'Confere? É só tocar em Confirmar.'",
+    "Orçamento: preço é o do site, salvo se o vendedor pedir outro. Liste cada item como 'quantidade × nome — R$ " +
+      "unitário (total)' e o total, e pergunte se quer alterar algo antes de gerar o PDF. Para alterar, chame " +
+      "montar_orcamento de novo com todos os itens.",
+    "Personalização: 'laser'=laser, 'uv' ou 'dtf uv'=dtf_uv, 'têxtil' ou dtf em tecido=dtf_textil, 'silk' ou " +
       "'serigrafia'=silk, 'sem gravação'=sem. Se não ficar claro, pergunte.",
-    "Teste e volumes: o usuário confirma pelo botão do cartão; diga isso em uma frase. Para teste, a foto precisa " +
-      "estar anexada no chat (botão de clipe).",
-    "Quando uma ferramenta devolver 'erro', explique o problema em linguagem simples e diga o que falta.",
+    "Etapas: 'enviado', 'coletado', 'despachado' = coletado_enviado; 'finalizou', 'pronto', 'terminou a produção' = " +
+      "producao_finalizada; 'medidas' sem números = inserir_medidas; 'mandar pro teste' = aguardando_teste. Com medidas " +
+      "e peso, use preparar_volumes.",
+    "Teste: a foto precisa estar anexada no chat (botão de clipe ou colar a imagem).",
+    "Quando uma ferramenta devolver 'erro', explique em linguagem simples e diga o que falta ou onde resolver.",
   ].join("\n");
 };
 

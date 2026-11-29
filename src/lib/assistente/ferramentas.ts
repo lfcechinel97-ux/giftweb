@@ -4,17 +4,20 @@
    que vira um cartão no chat, e só o clique em Confirmar executa
    (veja `executarRascunho`). A IA nunca grava nada sozinha. */
 import { supabase } from "@/integrations/supabase/client";
-import type { Cliente, Orcamento, QuoteItem } from "@/contexts/SistemaContext";
+import type { Cliente, Orcamento, Pedido, QuoteItem } from "@/contexts/SistemaContext";
 import { fetchProductGroup, searchProductsParents, type SistemaProduct } from "@/pages/sistema/useSistemaProducts";
 import { getEffectiveUnitPrice } from "@/utils/price";
 import { fetchCNPJ, isValidCNPJ, onlyDigits } from "@/pages/sistema/cnpj";
 import { formatTelefone } from "@/lib/telefone";
 import { rotuloPersonalizacao, type TipoPersonalizacao } from "@/lib/personalizacao";
 import { uploadAnexoPcp } from "@/lib/uploadMockup";
-import { colunaDoStatus, statusCanonicoDaColuna } from "@/lib/statusPedido";
+import { COLUNAS_PCP, colunaDoStatus, statusCanonicoDaColuna } from "@/lib/statusPedido";
+import { ehTagCompra } from "@/lib/tagsPcp";
 import {
-  COLUNAS_TESTE, TAGS_FLUXO_TESTE, TAG_TESTE_ENVIADO, TAG_TESTE_RECUSADO, TAG_TESTE_REFEITO,
-  agruparVolumesEmTags, semAcento, tagPagamentoExpedicao, type VolumeMedido,
+  COLUNAS_PRODUZIR, COLUNAS_TESTE, TAGS_FLUXO_TESTE, TAG_PROD_GALPAO, TAG_TERCEIRIZADA_PREFIXO,
+  TAG_TESTE_APROVADO, TAG_TESTE_ENVIADO, TAG_TESTE_RECUSADO, TAG_TESTE_REFEITO,
+  agruparVolumesEmTags, classificarProducao, ehTerceirizado, semAcento, tagPagamentoExpedicao, tagsAoMudarColuna,
+  type VolumeMedido,
 } from "@/lib/pcpRegras";
 
 // Tabelas/views do sistema fora do types.ts gerado.
@@ -32,6 +35,7 @@ export interface ContextoAssistente {
   addCliente: (c: Omit<Cliente, "id" | "createdAt" | "updatedAt">) => Cliente;
   addOrcamento: (o: Omit<Orcamento, "id" | "numero" | "createdAt" | "updatedAt">) => Promise<Orcamento>;
   baixarPdf: (o: Orcamento, clienteNome?: string) => Promise<void>;
+  aprovarOrcamento: (id: string) => Promise<Pedido | null>;
 }
 
 /* ── Rascunhos (o que aparece como cartão para confirmar) ─────────────── */
@@ -51,13 +55,21 @@ export type Rascunho =
       itens: QuoteItem[]; resumo: ItemResumo[]; total: number; observacoes?: string;
     }
   | { tipo: "teste"; pedido: string; alvos: LinhaPcp[]; arquivos: File[] }
-  | { tipo: "volumes"; pedido: string; alvos: LinhaPcp[]; volumes: VolumeMedido[] };
+  | { tipo: "volumes"; pedido: string; alvos: LinhaPcp[]; volumes: VolumeMedido[] }
+  | { tipo: "mover"; pedido: string; alvos: LinhaPcp[]; destino: string; rotuloDestino: string }
+  | { tipo: "resposta_teste"; pedido: string; alvos: LinhaPcp[]; aprovado: boolean; motivo?: string }
+  | {
+      tipo: "aprovar_orcamento"; orcamentoId: string; numero: string; clienteNome: string;
+      contatoNome: string; whatsapp: string; resumo: { quantidade: number; nome: string; total: number }[]; total: number;
+    };
 
 export interface LinhaPcp {
   producao_id: string; pedido_id: string; pedido_numero: string; produto_nome: string | null;
   quantidade: number | null; status: string; coluna_pcp: string | null; status_nome: string | null;
   tags: string[] | null; teste_anexo_url: string | null; pagamento_nome: string | null;
   pedido_pago_integral: boolean | null; item_posicao?: number | null; cliente: string | null;
+  local_producao?: string | null; producao_anexo_url?: string | null; grupo_id?: string | null;
+  pedido_total?: number | null;
 }
 
 export interface ResultadoFerramenta {
@@ -236,7 +248,7 @@ async function linhasDoPedido(numero: string): Promise<LinhaPcp[] | string> {
   const n = String(numero ?? "").replace(/\D/g, "");
   if (!n) return "Falta o número do pedido.";
   const { data, error } = await db.from("vw_pcp")
-    .select("producao_id,pedido_id,pedido_numero,produto_nome,quantidade,status,coluna_pcp,status_nome,tags,teste_anexo_url,pagamento_nome,pedido_pago_integral,item_posicao,cliente")
+    .select("producao_id,pedido_id,pedido_numero,produto_nome,quantidade,status,coluna_pcp,status_nome,tags,teste_anexo_url,pagamento_nome,pedido_pago_integral,item_posicao,cliente,local_producao,producao_anexo_url,grupo_id,pedido_total")
     .eq("pedido_numero", n);
   if (error) return `Não consegui ler o pedido. ${error.message ?? ""}`;
   const linhas = ((data ?? []) as LinhaPcp[]).sort((a, b) => (a.item_posicao ?? 0) - (b.item_posicao ?? 0));
@@ -310,6 +322,103 @@ async function prepararVolumes(args: ArgsVolumes, ctx: ContextoAssistente): Prom
   };
 }
 
+/* ── Mover etapa (só as passagens simples do PCP) ─────────────────────── */
+
+/** Destinos liberados pelo chat e de quais colunas cada um pode sair. As
+    passagens com popup no PCP (pagamento, escolher terceirizada, volumes)
+    ficam de fora: volumes têm ferramenta própria; o resto, só pela tela. */
+const DESTINOS: Record<string, { coluna: string; origens: string[] }> = {
+  aguardando_teste: { coluna: "teste_fisico", origens: ["organizando_pedido", "aguardando_mercadoria", "teste_enviado"] },
+  producao_finalizada: { coluna: "producao_finalizada", origens: ["em_producao", "em_producao_terceirizada"] },
+  inserir_medidas: { coluna: "inserir_medidas", origens: ["em_producao", "em_producao_terceirizada", "producao_finalizada"] },
+  coletado_enviado: { coluna: "enviado", origens: ["aguardando_coleta"] },
+};
+
+const rotuloColuna = (coluna: string) => COLUNAS_PCP.find(c => c.coluna === coluna)?.rotulo ?? coluna;
+
+/** Coluna real de destino do item (teste reenviado volta pro teste da terceirizada se for dela). */
+const colunaDestinoDo = (l: LinhaPcp, destino: string) =>
+  destino === "teste_fisico" && colunaDoStatus(l) === "teste_enviado" && classificarProducao(l) === "terceirizada"
+    ? "teste_fisico_terceirizada" : destino;
+
+async function moverEtapa(args: { numero?: string; etapa?: string; produtos?: number[] }): Promise<ResultadoFerramenta> {
+  const regra = DESTINOS[String(args.etapa ?? "")];
+  if (!regra) return erro("Etapa não liberada pelo chat. Use: aguardando_teste, producao_finalizada, inserir_medidas ou coletado_enviado.");
+  const ls = await linhasDoPedido(args.numero ?? "");
+  if (typeof ls === "string") return erro(ls);
+  const candidatos = escolher(ls, args.produtos);
+  const alvos: LinhaPcp[] = [];
+  const fora: string[] = [];
+  for (const l of candidatos) {
+    const col = colunaDoStatus(l);
+    if (col === regra.coluna) continue;
+    if (!regra.origens.includes(col)) { fora.push(`${l.produto_nome} (está em ${rotuloColuna(col)})`); continue; }
+    if (COLUNAS_PRODUZIR.includes(col) && !l.producao_anexo_url) {
+      fora.push(`${l.produto_nome} (falta anexar a foto/vídeo da produção concluída no PCP)`); continue;
+    }
+    alvos.push(l);
+  }
+  if (alvos.length === 0) {
+    return erro(`Nenhum produto do pedido pode ir para ${rotuloColuna(regra.coluna)} pelo chat.`, { motivos: fora, produtos: descreverLinhas(ls) });
+  }
+  return {
+    paraIa: {
+      ok: true, pedido: alvos[0].pedido_numero, cliente: alvos[0].cliente, destino: rotuloColuna(regra.coluna),
+      produtos: alvos.map(a => a.produto_nome), ficam_de_fora: fora.length ? fora : undefined,
+    },
+    rascunho: { tipo: "mover", pedido: alvos[0].pedido_numero, alvos, destino: regra.coluna, rotuloDestino: rotuloColuna(regra.coluna) },
+  };
+}
+
+/* ── Resposta do cliente ao teste ─────────────────────────────────────── */
+
+async function responderTeste(args: { numero?: string; resultado?: string; motivo?: string; produtos?: number[] }): Promise<ResultadoFerramenta> {
+  const aprovado = args.resultado === "aprovado";
+  if (!aprovado && args.resultado !== "recusado") return erro("Diga se o teste foi aprovado ou recusado.");
+  const motivo = String(args.motivo ?? "").trim();
+  if (!aprovado && !motivo) return erro("Para recusar, pergunte o motivo da recusa.");
+  const ls = await linhasDoPedido(args.numero ?? "");
+  if (typeof ls === "string") return erro(ls);
+  const alvos = escolher(ls, args.produtos).filter(l => colunaDoStatus(l) === "teste_enviado");
+  if (alvos.length === 0) return erro("Nenhum produto desse pedido está em Teste Enviado.", { produtos: descreverLinhas(ls) });
+  return {
+    paraIa: { ok: true, pedido: alvos[0].pedido_numero, cliente: alvos[0].cliente, resultado: args.resultado, produtos: alvos.map(a => a.produto_nome) },
+    rascunho: { tipo: "resposta_teste", pedido: alvos[0].pedido_numero, alvos, aprovado, motivo: motivo || undefined },
+  };
+}
+
+/* ── Aprovar orçamento (vira pedido) ──────────────────────────────────── */
+
+async function aprovarOrcamento(args: { numero?: string }, ctx: ContextoAssistente): Promise<ResultadoFerramenta> {
+  const numero = String(args.numero ?? "").trim();
+  if (!numero) return erro("Falta o número do orçamento.");
+  const { data: achado, error } = await db.from("sistema_orcamentos").select("id,status").eq("numero", numero).maybeSingle();
+  if (error) return erro(`Não consegui ler o orçamento. ${error.message ?? ""}`);
+  if (!achado) return erro(`Orçamento ${numero} não encontrado.`);
+  if (achado.status !== "aberto") {
+    const { data: ped } = await db.from("sistema_pedidos").select("numero").eq("orcamento_id", achado.id).maybeSingle();
+    return erro(`O orçamento ${numero} está ${achado.status}${ped ? ` e já virou o pedido ${ped.numero}` : ""}.`);
+  }
+  const { data: full, error: e2 } = await db.rpc("sistema_get_orcamento", { p_id: achado.id });
+  if (e2 || !full) return erro("Não consegui abrir o orçamento.");
+  const itens = (Array.isArray(full.itens) ? full.itens : []) as QuoteItem[];
+  if (itens.length === 0) return erro("Esse orçamento não tem produtos.");
+  const cli = ctx.clientes.find(c => c.id === full.cliente_id);
+  const resumo = itens.map(i => ({ quantidade: Number(i.quantidade) || 0, nome: i.nome, total: (Number(i.quantidade) || 0) * (Number(i.precoUnitario) || 0) }));
+  const total = resumo.reduce((s, r) => s + r.total, 0) + (Number(full.frete_valor) || 0);
+  const clienteNome = cli?.nome || full.cliente_snapshot?.nome || "—";
+  return {
+    paraIa: {
+      ok: true, orcamento: numero, cliente: clienteNome, total: brl(total),
+      itens: resumo.map(r => `${r.quantidade} × ${r.nome} = ${brl(r.total)}`),
+    },
+    rascunho: {
+      tipo: "aprovar_orcamento", orcamentoId: achado.id, numero, clienteNome,
+      contatoNome: full.contato_nome || "", whatsapp: full.contato_telefone || "", resumo, total,
+    },
+  };
+}
+
 /* ── Despacho ─────────────────────────────────────────────────────────── */
 
 export async function executarFerramenta(nome: string, argsJson: string, ctx: ContextoAssistente): Promise<ResultadoFerramenta> {
@@ -322,6 +431,9 @@ export async function executarFerramenta(nome: string, argsJson: string, ctx: Co
       case "buscar_pedido": return await buscarPedido(args);
       case "preparar_anexo_teste": return await prepararAnexoTeste(args as { numero?: string; produtos?: number[] }, ctx);
       case "preparar_volumes": return await prepararVolumes(args as ArgsVolumes, ctx);
+      case "mover_etapa": return await moverEtapa(args as { numero?: string; etapa?: string; produtos?: number[] });
+      case "responder_teste": return await responderTeste(args as { numero?: string; resultado?: string; motivo?: string; produtos?: number[] });
+      case "aprovar_orcamento": return await aprovarOrcamento(args as { numero?: string }, ctx);
       default: return erro(`Ferramenta desconhecida: ${nome}.`);
     }
   } catch (e) {
@@ -392,6 +504,76 @@ export async function executarRascunho(r: Rascunho, ctx: ContextoAssistente): Pr
       }
     }
     return `Teste anexado no pedido ${r.pedido} (${r.alvos.length} produto(s)).`;
+  }
+
+  if (r.tipo === "aprovar_orcamento") {
+    const pedido = await ctx.aprovarOrcamento(r.orcamentoId);
+    if (!pedido) throw new Error("O orçamento não foi aprovado (pode já ter virado pedido).");
+    return `Orçamento ${r.numero} aprovado: pedido ${pedido.numero} criado para ${r.clienteNome} (${brl(r.total)}).`;
+  }
+
+  if (r.tipo === "mover") {
+    for (const alvo of r.alvos) {
+      const origem = colunaDoStatus(alvo);
+      const destino = colunaDestinoDo(alvo, r.destino);
+      let tags = alvo.tags ?? [];
+      const patch: Record<string, unknown> = {};
+      // Entrar no teste do GALPÃO vindo de antes do teste: marca como galpão (igual ao arrasto no PCP).
+      if (destino === "teste_fisico" && origem !== "teste_enviado") {
+        patch.local_producao = "interna"; patch.terceirizada_id = null; patch.terceirizada_nome_livre = null;
+        tags = tags.filter(t => !t.toUpperCase().startsWith(TAG_TERCEIRIZADA_PREFIXO));
+        if (!tags.some(t => t.toUpperCase() === TAG_PROD_GALPAO)) tags = [...tags, TAG_PROD_GALPAO];
+      }
+      if (origem === "aguardando_mercadoria") tags = tags.filter(t => !ehTagCompra(t));
+      tags = tagsAoMudarColuna(tags, origem, destino, ehTerceirizado(alvo, origem));
+      if (Object.keys(patch).length || tags.join("|") !== (alvo.tags ?? []).join("|")) {
+        const { error } = await db.from("sistema_producao_itens").update({ ...patch, tags }).eq("id", alvo.producao_id);
+        if (error) throw new Error(error.message || "Falha ao gravar as tags");
+      }
+      const obs = `Movido pelo assistente (${ctx.usuarioNome})`;
+      await mudarStatus(alvo.producao_id, statusCanonicoDaColuna(destino), ctx.vendedorId, obs);
+      // Itens agrupados andam juntos (mesma regra do PCP).
+      if (alvo.grupo_id) {
+        const { data: irmaos } = await db.from("vw_pcp").select("producao_id").eq("grupo_id", alvo.grupo_id);
+        for (const i of (irmaos ?? []) as { producao_id: string }[]) {
+          if (i.producao_id === alvo.producao_id || r.alvos.some(a => a.producao_id === i.producao_id)) continue;
+          await mudarStatus(i.producao_id, statusCanonicoDaColuna(destino), ctx.vendedorId, "Movido junto com o grupo");
+        }
+      }
+    }
+    return `Pedido ${r.pedido}: ${r.alvos.length} produto(s) movido(s) para ${r.rotuloDestino}.`;
+  }
+
+  if (r.tipo === "resposta_teste") {
+    for (const alvo of r.alvos) {
+      const semFluxo = (alvo.tags ?? []).filter(t => !TAGS_FLUXO_TESTE.includes(t));
+      const terc = classificarProducao(alvo) === "terceirizada";
+      if (r.aprovado) {
+        const { error } = await db.from("sistema_producao_itens").update({ tags: [...new Set([...semFluxo, TAG_TESTE_APROVADO])] }).eq("id", alvo.producao_id);
+        if (error) throw new Error(error.message || "Falha ao gravar as tags");
+        await mudarStatus(alvo.producao_id, statusCanonicoDaColuna(terc ? "em_producao_terceirizada" : "em_producao"), ctx.vendedorId,
+          `Teste aprovado pelo cliente (assistente, ${ctx.usuarioNome})`);
+      } else {
+        // O motivo vira observação do produto no pedido (igual à recusa no PCP).
+        const { data: prod } = await db.from("sistema_producao_itens").select("item_id").eq("id", alvo.producao_id).single();
+        const { data: ped } = await db.from("sistema_pedidos").select("itens").eq("id", alvo.pedido_id).single();
+        const itemId = prod?.item_id as string | undefined;
+        const itens = (ped?.itens ?? []) as Record<string, unknown>[];
+        if (itemId && itens.some(i => i.id === itemId)) {
+          const nota = `TESTE RECUSADO (${new Date().toLocaleDateString("pt-BR")}): ${r.motivo}`;
+          const novos = itens.map(i => i.id !== itemId ? i : { ...i, observacao: i.observacao ? `${i.observacao}\n${nota}` : nota });
+          const { error } = await db.from("sistema_pedidos").update({ itens: novos }).eq("id", alvo.pedido_id);
+          if (error) throw new Error(error.message || "Falha ao gravar o motivo no pedido");
+        }
+        const { error } = await db.from("sistema_producao_itens").update({ tags: [...new Set([...semFluxo, TAG_TESTE_RECUSADO])] }).eq("id", alvo.producao_id);
+        if (error) throw new Error(error.message || "Falha ao gravar as tags");
+        await mudarStatus(alvo.producao_id, statusCanonicoDaColuna(terc ? "teste_fisico_terceirizada" : "teste_fisico"), ctx.vendedorId,
+          `Teste recusado pelo cliente: ${r.motivo}`);
+      }
+    }
+    return r.aprovado
+      ? `Teste aprovado no pedido ${r.pedido}: ${r.alvos.length} produto(s) foram para A Produzir.`
+      : `Teste recusado no pedido ${r.pedido}: ${r.alvos.length} produto(s) voltaram para Aguardando Teste.`;
   }
 
   for (const alvo of r.alvos) {
