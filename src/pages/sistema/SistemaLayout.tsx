@@ -221,7 +221,7 @@ export default function SistemaLayout() {
 
         {/* Produção: troca rápida de operador (estilo Netflix), topo direito. */}
         {/* Faixa do topo: troca de operador da produção + espaço reservado para o
-            botão fixo da LuIA (canto superior direito), sem cobrir a página. */}
+            botão fixo do Luiz GPT (canto superior direito), sem cobrir a página. */}
         <div className="flex min-h-[58px] items-center justify-end pl-6 pr-[184px]">
           <TrocarPerfilProducao />
         </div>
@@ -230,7 +230,7 @@ export default function SistemaLayout() {
             <Outlet />
           </Suspense>
         </main>
-        {/* LuIA, assistente do sistema (botão fixo no canto superior direito). */}
+        {/* Luiz GPT, assistente do sistema (botão fixo no canto superior direito). */}
         <AssistenteChat />
       </div>
     </div>

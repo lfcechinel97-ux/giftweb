@@ -1,4 +1,4 @@
-/* LuIA — assistente do sistema (Luiz + IA). Botão fixo no canto superior
+/* Luiz GPT — assistente do sistema. Botão fixo no canto superior
    direito; ao clicar abre uma janela de chat no estilo Messenger/WhatsApp.
    A conversa vai para a função `assistente` (IA via Lovable); as
    ferramentas rodam aqui (src/lib/assistente/ferramentas.ts) e tudo que
@@ -24,7 +24,7 @@ type Bolha =
   | { id: string; tipo: "texto"; de: "eu" | "ia"; texto: string; hora: string; arquivos?: string[] }
   | { id: string; tipo: "cartao"; hora: string; rascunho: Rascunho; estado: "aberto" | "executando" | "feito" | "cancelado" };
 
-const NOME = "LuIA";
+const NOME = "Luiz GPT";
 const MAX_RODADAS = 5;
 const VERDE_WPP = "#25D366";
 const BOLHA_MINHA = "#D9FDD3";
@@ -42,7 +42,7 @@ const ATALHOS = [
   { rotulo: "🚚 Coletado e enviado", texto: "Pedido  foi coletado e enviado" },
 ];
 
-/** Avatar da LuIA: robozinho simpático com o "L" do Luiz no peito. */
+/** Avatar do Luiz GPT: robozinho simpático com o "L" do Luiz no peito. */
 export function LuiaAvatar({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" className="shrink-0">
@@ -109,7 +109,7 @@ export default function AssistenteChat() {
 
   const conversar = async () => {
     /* Cartões preparados nesta rodada entram DEPOIS da mensagem de resumo
-       da LuIA (primeiro ela explica, depois vem o botão de confirmar). */
+       do Luiz GPT (primeiro ele explica, depois vem o botão de confirmar). */
     const pendentes: Rascunho[] = [];
     const mostrarCartoes = () => {
       if (pendentes.length === 0) return;
@@ -123,7 +123,7 @@ export default function AssistenteChat() {
       const { data, error } = await supabase.functions.invoke("assistente", { body: { mensagens: historico.current } });
       const falha = (data as { error?: string } | null)?.error;
       if (error || falha) {
-        let msg = falha || error?.message || "Falha ao falar com a LuIA.";
+        let msg = falha || error?.message || "Falha ao falar com o Luiz GPT.";
         const resp = (error as { context?: Response } | null)?.context;
         if (resp && typeof resp.json === "function") {
           const corpo = await resp.json().catch(() => null) as { error?: string } | null;
@@ -201,8 +201,8 @@ export default function AssistenteChat() {
         type="button"
         onClick={() => setAberto(a => !a)}
         className="fixed right-4 top-3 z-[60] inline-flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3.5 shadow-lg ring-1 ring-black/5 transition hover:shadow-xl"
-        aria-label={aberto ? `Fechar ${NOME}` : `Falar com a ${NOME}`}
-        title={`Falar com a ${NOME}`}
+        aria-label={aberto ? `Fechar ${NOME}` : `Falar com o ${NOME}`}
+        title={`Falar com o ${NOME}`}
       >
         <span className="relative">
           <LuiaAvatar size={34} />
@@ -225,7 +225,7 @@ export default function AssistenteChat() {
         className={`fixed right-4 top-[62px] z-[60] flex w-[390px] max-w-[calc(100vw-16px)] origin-top-right flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 transition-all duration-200 ${aberto ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"}`}
         style={{ height: "min(620px, calc(100vh - 78px))" }}
         role="dialog"
-        aria-label={`Conversa com a ${NOME}`}
+        aria-label={`Conversa com o ${NOME}`}
         aria-hidden={!aberto}
       >
         {/* Cabeçalho estilo WhatsApp */}
@@ -252,7 +252,7 @@ export default function AssistenteChat() {
           {bolhas.length === 0 && (
             <div className="space-y-3 pt-2">
               <BolhaDela hora={agora()}>
-                Oi{nome ? `, ${nome.split(" ")[0]}` : ""}! 👋 Eu sou a <b>{NOME}</b>. Me peça em linguagem normal que eu
+                Oi{nome ? `, ${nome.split(" ")[0]}` : ""}! 👋 Eu sou o <b>{NOME}</b>. Me peça em linguagem normal que eu
                 preparo tudo e você só confirma. Por exemplo: <i>"orçamento pro CNPJ tal com 50 un. do 3422-PRE em laser"</i>.
               </BolhaDela>
               <div className="flex flex-wrap gap-1.5 pl-1">
