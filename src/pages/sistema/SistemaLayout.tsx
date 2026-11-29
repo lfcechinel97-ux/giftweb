@@ -220,7 +220,9 @@ export default function SistemaLayout() {
       <div className="ml-[68px] xl:ml-[220px] flex-1 min-w-0 min-h-screen flex flex-col">
 
         {/* Produção: troca rápida de operador (estilo Netflix), topo direito. */}
-        <div className="flex justify-end px-6 pt-3 empty:hidden">
+        {/* Faixa do topo: troca de operador da produção + espaço reservado para o
+            botão fixo da LuIA (canto superior direito), sem cobrir a página. */}
+        <div className="flex min-h-[58px] items-center justify-end pl-6 pr-[184px]">
           <TrocarPerfilProducao />
         </div>
         <main className="p-6 flex-1 min-w-0">
@@ -228,7 +230,7 @@ export default function SistemaLayout() {
             <Outlet />
           </Suspense>
         </main>
-        {/* Assistente (chat no canto inferior direito, em todas as telas). */}
+        {/* LuIA, assistente do sistema (botão fixo no canto superior direito). */}
         <AssistenteChat />
       </div>
     </div>

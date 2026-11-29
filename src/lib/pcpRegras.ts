@@ -80,3 +80,51 @@ export const agruparVolumesEmTags = (volumes: VolumeMedido[]): string[] => {
   }
   return [...grupos.entries()].map(([medidas, qtd]) => `${qtd}V ${medidas}`);
 };
+
+/* ── Galpão x terceirizada ─────────────────────────────────────────────── */
+
+export type LocalProducao = "interna" | "terceirizada" | "fornecedor_para_terceirizada";
+export const TERCEIRIZADA_TRIGGER: LocalProducao[] = ["terceirizada", "fornecedor_para_terceirizada"];
+
+export const TAG_PROD_GALPAO = "PROD. GALPÃO";
+export const TAG_TERCEIRIZADA_PREFIXO = "TERCEIRIZADA";
+/* Produção Finalizada / Agrupamento: item terceirizado que terminou fica com
+   esta tag até sair da coluna -- avisa que já pode buscar na terceirizada. */
+export const TAG_COLETAR_TERCEIRIZADA = "COLETAR TERCEIRIZADA";
+/* Pendências do Aguardando Teste Galpão (saem sozinhas quando o card
+   sai dessa coluna). */
+export const TAGS_PENDENCIA_TESTE = ["AGUARDANDO VETORIZAÇÃO", "AGUARDANDO CARTELA"];
+
+/** As duas colunas de produção. */
+export const COLUNAS_PRODUZIR = ["em_producao", "em_producao_terceirizada"];
+
+/** Galpão ou Terceirizada, pelo que já está gravado no item -- usada para
+    reenviar o item pra coluna certa em passos automáticos (aprovar/recusar
+    teste), não mais para filtrar o quadro (isso virou coluna separada). */
+export const classificarProducao = (r: { local_producao?: string | null; tags?: string[] | null }): "galpao" | "terceirizada" =>
+  r.local_producao === "terceirizada" || (r.tags ?? []).some(t => t.toUpperCase().startsWith(TAG_TERCEIRIZADA_PREFIXO))
+    ? "terceirizada"
+    : "galpao";
+
+/** Item produzido fora (terceirizada), pelo local, pela coluna ou pela tag. */
+export const ehTerceirizado = (r: { local_producao?: string | null; tags?: string[] | null }, coluna: string) =>
+  TERCEIRIZADA_TRIGGER.includes(r.local_producao as LocalProducao)
+  || coluna === "em_producao_terceirizada"
+  || (r.tags ?? []).some(t => t.toUpperCase().startsWith(TAG_TERCEIRIZADA_PREFIXO));
+
+/** Tags automáticas ao mudar de coluna (mesma regra do arrasto no PCP):
+    - saiu do Aguardando Teste Galpão: tira AGUARDANDO VETORIZAÇÃO / CARTELA;
+    - entrou em Produção Finalizada sendo terceirizado: põe COLETAR TERCEIRIZADA;
+    - saiu de lá: tira (na Expedição todas as tags já são trocadas). */
+export const tagsAoMudarColuna = (
+  tags: string[], origem: string, destino: string, terceirizado: boolean,
+): string[] => {
+  let t = tags;
+  if (origem === "teste_fisico" && destino !== "teste_fisico") t = t.filter(x => !TAGS_PENDENCIA_TESTE.includes(x));
+  if (destino === "producao_finalizada") {
+    if (terceirizado && !t.includes(TAG_COLETAR_TERCEIRIZADA)) t = [...t, TAG_COLETAR_TERCEIRIZADA];
+  } else if (destino !== "aguardando_coleta") {
+    t = t.filter(x => x !== TAG_COLETAR_TERCEIRIZADA);
+  }
+  return t;
+};
