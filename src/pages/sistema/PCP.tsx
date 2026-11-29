@@ -38,6 +38,12 @@ import { resumoPersonalizacao, rotuloPersonalizacao } from "@/lib/personalizacao
 import { formatTelefone } from "@/lib/telefone";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { ordenarTagsPorPrioridade, rotuloTag, corDaTag, pastelizar, ehTagCompra } from "@/lib/tagsPcp";
+import {
+  TAG_TESTE_ENVIADO, TAG_TESTE_REFEITO, TAG_TESTE_APROVADO, TAG_TESTE_RECUSADO, TAGS_FLUXO_TESTE, COLUNAS_TESTE,
+  TAG_CONFERIR_PAGAMENTO, TAG_PAGO_100_CARTAO, TAG_PAGO_100_PIX, TAG_COBRAR_50_FALTA,
+  semAcento, isPagamentoCartao, isPagamentoPix, isPixMetade, isBoletoOuTransferencia, pagoAutomatico,
+  tagPagamentoExpedicao, agruparVolumesEmTags,
+} from "@/lib/pcpRegras";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 
@@ -205,10 +211,6 @@ const TERCEIRIZADA_TRIGGER: LocalProducao[] = ["terceirizada", "fornecedor_para_
 /* Etiquetas automáticas do fluxo — nomes fixos de propósito (não são texto
    livre do vendedor), o código procura essas strings exatas pra decidir o
    que mostrar/esconder em cada etapa. */
-const TAG_TESTE_ENVIADO = "TESTE ENVIADO";
-const TAG_TESTE_REFEITO = "TESTE REFEITO";
-const TAG_TESTE_APROVADO = "TESTE APROVADO";
-const TAG_TESTE_RECUSADO = "TESTE RECUSADO";
 const TAG_PROD_GALPAO = "PROD. GALPÃO";
 const TAG_TERCEIRIZADA_PREFIXO = "TERCEIRIZADA";
 /* Produção Finalizada / Agrupamento: item terceirizado que terminou fica com
@@ -251,7 +253,6 @@ const chaveOrdenacao = (modo: OrdemColuna, rows: PcpRow[]): number => {
   return valores.length ? Math.min(...valores) : Infinity;
 };
 
-const COLUNAS_TESTE = ["teste_fisico", "teste_fisico_terceirizada"];
 const COLUNAS_PRODUZIR = ["em_producao", "em_producao_terceirizada"];
 
 const TAG_COBRAR_RESTANTE = "COBRAR 50% RESTANTE";
@@ -260,7 +261,6 @@ const TAG_DESPACHAR_PREFIXO = "DESPACHAR";
 /* "assim que o card é arrastado p/ expedição já aparece a tag CONFERIR
    PAGAMENTO" — sai quando o vendedor responde "PEDIDO PAGO 100%?" no
    popup de despacho, trocando por PEDIDO 100% PAGO. */
-const TAG_CONFERIR_PAGAMENTO = "CONFERIR PAGAMENTO";
 const TAG_PEDIDO_PAGO = "PEDIDO 100% PAGO";
 /* Etiqueta de pagamento da Expedição: a expedição bate o olho e sabe se pode
    despachar, sem abrir o pedido.
@@ -269,13 +269,9 @@ const TAG_PEDIDO_PAGO = "PEDIDO 100% PAGO";
      PIX 50% + 50% ........................... COBRAR 50% FALTA  -> PAGO 100% PIX
      Boleto 30d (faturado) / Transferência ... PAGO 100% BOLETO / PAGO 100% TRANSFERÊNCIA
      A combinar / sem forma de pagamento ..... CONFERIR PAGAMENTO -> PAGO 100% */
-const TAG_PAGO_100_CARTAO = "PAGO 100% CARTÃO";
-const TAG_PAGO_100_PIX = "PAGO 100% PIX";
-const TAG_COBRAR_50_FALTA = "COBRAR 50% FALTA";
 
 /* Tags do fluxo de teste — todas se excluem mutuamente, nunca coexistem no
    mesmo card (uma etapa por vez). */
-const TAGS_FLUXO_TESTE = [TAG_TESTE_ENVIADO, TAG_TESTE_REFEITO, TAG_TESTE_APROVADO, TAG_TESTE_RECUSADO];
 /* Tags de pagamento/expedição — também se excluem mutuamente; "todas as
    tags saem" ao confirmar o despacho vira só isso: filtrar essas fora. */
 const TAGS_EXPEDICAO = [TAG_COBRAR_RESTANTE, TAG_PAGO_CARTAO, TAG_CONFERIR_PAGAMENTO, TAG_PEDIDO_PAGO, TAG_PAGO_100_CARTAO, TAG_PAGO_100_PIX, TAG_COBRAR_50_FALTA];
@@ -354,17 +350,6 @@ const resumoVolumes = (volumes: unknown): string | null => {
    uma tag. TAG1 2V 50x40x30 / 7KG TAG2 1V 30x54x84 / 4KG" — agrupa
    volumes com as MESMAS dimensões/peso numa tag só, contando quantos
    são iguais; dimensões diferentes viram tags separadas. */
-const agruparVolumesEmTags = (
-  volumes: { comprimento: number; altura: number; largura: number; peso: number }[],
-): string[] => {
-  const grupos = new Map<string, number>();
-  for (const v of volumes) {
-    const chave = `${v.comprimento}X${v.altura}X${v.largura} / ${v.peso}KG`;
-    grupos.set(chave, (grupos.get(chave) ?? 0) + 1);
-  }
-  return [...grupos.entries()].map(([medidas, qtd]) => `${qtd}V ${medidas}`);
-};
-
 /* Tag de volume ("1V 40X30X33.5 / 5.7KG") -- em vez de uma tag colorida por
    volume, todas viram UMA caixa branca "Volumes:" com uma medida por linha. */
 const ehTagVolume = (t: string) => /^\d+\s*V\s+\d/i.test(t.trim());
@@ -459,42 +444,10 @@ const horasUteisDesde = (desde: string | null): number => {
 
 /* ── Gates de pagamento ──────────────────────────────────────────────────── */
 
-const semAcento = (s: string) =>
-  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-const isPagamentoCartao = (nome: string | null | undefined) => {
-  if (!nome) return false;
-  const n = semAcento(nome);
-  return n.includes("cartao") || n.includes("credito");
-};
-
-const isPagamentoPix = (nome: string | null | undefined) =>
-  !!nome && semAcento(nome).includes("pix");
-
-const isPixMetade = (nome: string | null | undefined) =>
-  isPagamentoPix(nome) && semAcento(nome ?? "").includes("50");
-
-const isBoletoOuTransferencia = (nome: string | null | undefined) => {
-  const n = semAcento(nome ?? "");
-  return n.includes("boleto") || n.includes("transfer");
-};
-
 /** Já contam como pagos: cartão e PIX total (conferidos na impressão da
     O.P.) e boleto/transferência (faturado). Só PIX 50% + 50% -- e pedido sem
     forma de pagamento definida ("A combinar") -- pedem confirmação. */
-const pagoAutomatico = (nome: string | null | undefined) =>
-  isPagamentoCartao(nome) || (isPagamentoPix(nome) && !isPixMetade(nome)) || isBoletoOuTransferencia(nome);
-
 /** Qual etiqueta de pagamento o pedido deve ter agora. */
-const tagPagamentoExpedicao = (nome: string | null | undefined, pagoIntegral: boolean | null | undefined): string => {
-  if (isPagamentoCartao(nome)) return TAG_PAGO_100_CARTAO;
-  if (isPagamentoPix(nome)) return isPixMetade(nome) && !pagoIntegral ? TAG_COBRAR_50_FALTA : TAG_PAGO_100_PIX;
-  const n = semAcento(nome ?? "");
-  if (n.includes("boleto")) return "PAGO 100% BOLETO";
-  if (n.includes("transfer")) return "PAGO 100% TRANSFERÊNCIA";
-  return pagoIntegral ? "PAGO 100%" : TAG_CONFERIR_PAGAMENTO;
-};
-
 const ORDEM_STATUS = STATUS_COLS.map(c => c.value);
 const idxStatus = (s: PcpStatus) => ORDEM_STATUS.indexOf(s);
 
