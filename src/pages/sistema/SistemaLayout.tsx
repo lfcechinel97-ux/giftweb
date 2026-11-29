@@ -11,6 +11,7 @@ import {
 import { useSistema } from "@/contexts/SistemaContext";
 import { useUserRole, ROTULO_PAPEL } from "@/hooks/useUserRole";
 import TrocarPerfilProducao from "@/components/sistema/TrocarPerfilProducao";
+import AssistenteChat from "@/components/sistema/AssistenteChat";
 import { supabase } from "@/integrations/supabase/client";
 
 /* chunk opcional: item sem chunk não pré-carrega nada no hover. */
@@ -227,6 +228,8 @@ export default function SistemaLayout() {
             <Outlet />
           </Suspense>
         </main>
+        {/* Assistente (chat no canto inferior direito, em todas as telas). */}
+        <AssistenteChat />
       </div>
     </div>
   );
