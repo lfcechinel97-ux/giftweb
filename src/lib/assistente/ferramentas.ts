@@ -79,8 +79,13 @@ export interface ResultadoFerramenta {
   rascunho?: Rascunho;
 }
 
+/* Todo erro avisa explicitamente que NÃO há cartão: sem isso o modelo às
+   vezes dizia "é só tocar em Confirmar" sem botão nenhum na tela. */
 const erro = (mensagem: string, extra: Record<string, unknown> = {}): ResultadoFerramenta =>
-  ({ paraIa: { erro: mensagem, ...extra } });
+  ({ paraIa: { erro: mensagem, ...extra, cartao: "NENHUM. Não existe botão Confirmar agora: não fale em confirmar; peça ao usuário só o que falta e chame a ferramenta de novo." } });
+
+/** Celular (WhatsApp) com DDD: 11 dígitos com 9 depois do DDD. */
+const ehCelular = (tel: string) => /^\d{2}9\d{8}$/.test(onlyDigits(tel));
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const prefixo = (codigo: string) => codigo.split("-")[0];
@@ -136,6 +141,9 @@ async function montarOrcamento(args: ArgsOrcamento, ctx: ContextoAssistente): Pr
      Receita e cadastra junto com o orçamento (na confirmação). */
   let existente: Cliente | null = null;
   let dadosNovo: Omit<Cliente, "id" | "createdAt" | "updatedAt"> | null = null;
+  let receitaTel = "";
+  let receitaEmail = "";
+  let receitaResumo: Record<string, string> | null = null;
   const dig = onlyDigits(ref);
   if (dig.length === 14 || dig.length === 11) {
     existente = ctx.clientes.find(c => onlyDigits(c.documento) === dig) ?? null;
@@ -144,6 +152,13 @@ async function montarOrcamento(args: ArgsOrcamento, ctx: ContextoAssistente): Pr
       if (!isValidCNPJ(dig)) return erro("CNPJ inválido. Confira os números.");
       const receita = await fetchCNPJ(dig);
       if (!receita) return erro("Não consegui consultar esse CNPJ agora. Confira os números ou tente de novo.");
+      receitaTel = receita.ddd_telefone_1 ? formatTelefone(receita.ddd_telefone_1) : "";
+      receitaEmail = receita.email || "";
+      receitaResumo = {
+        nome: receita.nome_fantasia || receita.razao_social, razao_social: receita.razao_social,
+        cidade: [receita.municipio, receita.uf].filter(Boolean).join("/"),
+        telefone_da_empresa: receitaTel, email_da_empresa: receitaEmail,
+      };
       dadosNovo = {
         nome: receita.nome_fantasia || receita.razao_social, tipo: "PJ", documento: receita.cnpj || dig,
         ie: receita.inscricao_estadual || "",
@@ -171,13 +186,25 @@ async function montarOrcamento(args: ArgsOrcamento, ctx: ContextoAssistente): Pr
 
   const contatoCad = existente?.contatos?.[0];
   const contatoNome = String(args.contato_nome ?? "").trim() || contatoCad?.nome || "";
-  const whatsapp = formatTelefone(String(args.whatsapp ?? "").trim() || contatoCad?.telefone || "");
-  const email = String(args.email ?? "").trim() || contatoCad?.email || "";
+  // Cliente novo: o celular e o e-mail da Receita já entram como sugestão.
+  const whatsapp = formatTelefone(String(args.whatsapp ?? "").trim() || contatoCad?.telefone
+    || (ehCelular(receitaTel) ? receitaTel : ""));
+  const email = String(args.email ?? "").trim() || contatoCad?.email || receitaEmail;
   const faltando: string[] = [];
   if (!contatoNome) faltando.push("nome do contato");
   if (onlyDigits(whatsapp).length < 10) faltando.push("WhatsApp do contato com DDD");
   if (faltando.length) {
-    return erro(`Falta: ${faltando.join(" e ")}.`, { cliente_novo: !!dadosNovo, cliente: existente?.nome ?? dadosNovo?.nome });
+    return erro(
+      dadosNovo
+        ? `CNPJ encontrado na Receita: ${dadosNovo.nome}. Ele ainda NÃO está cadastrado (o cadastro é feito sozinho quando o orçamento for confirmado). Para montar o orçamento falta: ${faltando.join(" e ")}.`
+        : `Para montar o orçamento falta: ${faltando.join(" e ")}.`,
+      {
+        cliente: existente?.nome ?? dadosNovo?.nome,
+        ...(receitaResumo ? { dados_da_receita: receitaResumo } : {}),
+        ...(whatsapp ? { whatsapp_ja_preenchido: whatsapp } : {}),
+        ...(email ? { email_ja_preenchido: email } : {}),
+      },
+    );
   }
 
   const itensArgs = Array.isArray(args.itens) ? args.itens : [];

@@ -30,6 +30,9 @@ const VERDE_WPP = "#25D366";
 const BOLHA_MINHA = "#D9FDD3";
 const BOLHA_DELA = "#F0F2F5";
 
+/** Mensagens que valem como "Confirmar" quando há um cartão aberto. */
+const CONFIRMACAO = /^(confirm(ar|a|o|ado)|pode confirmar|pode gerar|pode fazer|gera(r)?( o pdf)?|ok,? pode|sim,? pode|manda ver)[.!]*$/i;
+
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const novoId = () => Math.random().toString(36).slice(2);
 const agora = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -151,6 +154,17 @@ export default function AssistenteChat() {
   const enviar = async () => {
     const t = texto.trim();
     if ((!t && anexos.length === 0) || pensando) return;
+    /* Digitar "confirmar" com um cartão aberto vale como o clique no botão
+       (é o que as pessoas fazem num chat). Sem cartão aberto, segue para a IA. */
+    const cartaoAberto = [...bolhas].reverse().find(
+      (b): b is Extract<Bolha, { tipo: "cartao" }> => b.tipo === "cartao" && b.estado === "aberto",
+    );
+    if (cartaoAberto && anexos.length === 0 && CONFIRMACAO.test(t)) {
+      adicionar({ id: novoId(), tipo: "texto", de: "eu", texto: t, hora: agora() });
+      setTexto("");
+      await confirmar(cartaoAberto);
+      return;
+    }
     const nomesArquivos = anexos.map(a => a.name);
     const textoFinal = t || "📎 Arquivo anexado";
     const paraIa = anexos.length ? `${textoFinal}\n[${anexos.length} arquivo(s) anexado(s) no chat: ${nomesArquivos.join(", ")}]` : textoFinal;
