@@ -4611,6 +4611,7 @@ export type Database = {
         Args: { p_page?: number; p_page_size?: number; p_search?: string }
         Returns: Json
       }
+      sistema_sem_acento: { Args: { t: string }; Returns: string }
       sistema_set_status_item: {
         Args: { p_producao_id: string; p_status: string }
         Returns: Json
