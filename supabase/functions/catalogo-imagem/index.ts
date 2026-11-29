@@ -77,7 +77,9 @@ serve(async (req) => {
       console.warn("catalogo-imagem: sem redimensionar", url, e instanceof Error ? e.message : e);
     }
 
-    return new Response(corpo, {
+    // visão sobre o mesmo buffer: o Blob deste runtime exige ArrayBuffer
+    const bytes = new Uint8Array(corpo.buffer as ArrayBuffer, corpo.byteOffset, corpo.byteLength);
+    return new Response(new Blob([bytes]), {
       headers: {
         ...corsHeaders,
         "Content-Type": tipo,
