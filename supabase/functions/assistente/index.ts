@@ -20,14 +20,10 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-/* Modelo: Gemini 3.1 Flash-Lite. Se o gateway recusar o nome (modelo
-   indisponível no workspace), tenta os seguintes da lista. Dá para fixar
-   outro pelo secret ASSISTENTE_MODELO. */
+/* Modelo principal confirmado no catálogo do gateway.
+   Gemini 2.5 Flash-Lite foi aposentado em 20/10/2026; não usar como reserva. */
 const MODELOS = [
-  ...(Deno.env.get("ASSISTENTE_MODELO") ? [Deno.env.get("ASSISTENTE_MODELO") as string] : []),
   "google/gemini-3.1-flash-lite",
-  "google/gemini-3.1-flash-lite-preview",
-  "google/gemini-2.5-flash-lite",
 ];
 const MAX_MENSAGENS = 40;
 const MAX_TEXTO = 6000;
@@ -294,7 +290,10 @@ serve(async (req) => {
       body: JSON.stringify({ model, ...corpoBase }),
     });
     // 400/404 por nome de modelo: tenta o próximo; qualquer outro resultado vale.
-    if (resposta.status !== 400 && resposta.status !== 404) break;
+    if (resposta.status !== 400 && resposta.status !== 404) {
+      if (resposta.ok) console.log("[assistente] modelo usado:", model);
+      break;
+    }
     const texto = await resposta.clone().text().catch(() => "");
     if (!/model/i.test(texto)) break;
     console.warn("[assistente] modelo recusado:", model, texto.slice(0, 200));

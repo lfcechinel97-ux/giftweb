@@ -30,3 +30,9 @@ Aplicar uma etapa por vez, somente após apresentar seu diff/migration e obter a
 - [ ] 7. Investigar os rollbacks históricos nos logs, apenas leitura.
 - [ ] 8. Mapear mídia/base64 no JSONB de orçamentos e propor Storage, sem migrar.
 - [ ] Comparar db_health e slow_queries após as etapas aprovadas, distinguindo estatísticas cumulativas e consultas de diagnóstico.
+
+## Assistente — 29/11/2026
+- [x] Comparar disponibilidade, custos e adequação dos dois Gemini Flash-Lite no gateway; 2.5 tem aposentadoria em 20/10/2026.
+- [x] Fixar 3.1 como principal, remover IDs inexistentes/aposentados e registrar o modelo que respondeu; prompt/ferramentas/autenticação/CORS preservados.
+- [x] Publicar assistente; 401 sem login, 200 com sessão e buscar_produto pelo chat confirmados; 19 testes aprovados.
+- [ ] Reserva: aguarda decisão do usuário, pois o 2.5 Flash-Lite solicitado está aposentado; nenhuma substituição silenciosa.
