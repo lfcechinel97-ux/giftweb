@@ -12,11 +12,13 @@ const compiled = transpileModule(source, {
 
 async function invoke(gatewayStatus = 200, auth = true) {
   let handler: ((req: Request) => Promise<Response>) | undefined;
-  const fetch = vi.fn(async () => new Response(JSON.stringify(
-    gatewayStatus === 200
-      ? { choices: [{ message: { role: "assistant", content: "OK" } }] }
-      : { error: "model unavailable" },
-  ), { status: gatewayStatus }));
+  class MockGatewayError extends Error {
+    httpStatus = gatewayStatus;
+  }
+  const fetch = vi.fn(async () => {
+    if (gatewayStatus !== 200) throw new MockGatewayError("model unavailable");
+    return { choices: [{ message: { role: "assistant", content: "OK" } }] };
+  });
   const log = vi.fn();
   runInNewContext(compiled, {
     serve: (fn: typeof handler) => { handler = fn; },
@@ -25,7 +27,8 @@ async function invoke(gatewayStatus = 200, auth = true) {
       auth: { getUser: async () => ({ data: { user: { id: "test", email: "test@example.test" } } }) },
       from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: "test", nome: "Teste", pausado: false } }) }) }) }),
     }),
-    fetch, Response, console: { log, warn: vi.fn(), error: vi.fn() },
+    generateChatCompletion: fetch, GatewayError: MockGatewayError,
+    Response, console: { log, warn: vi.fn(), error: vi.fn() },
   });
   if (!handler) throw new Error("Handler não registrado");
   const response = await handler(new Request("https://example.test/assistente", {
@@ -37,20 +40,24 @@ async function invoke(gatewayStatus = 200, auth = true) {
 }
 
 describe("seleção de modelo do assistente", () => {
-  it("usa Gemini 3.1 Flash-Lite, ignorando overrides não verificados", async () => {
+  it("usa somente GPT-5 nano, ignorando overrides não verificados", async () => {
     const { fetch } = await invoke();
     expect(fetch).toHaveBeenCalledOnce();
-    const request = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(String(request[1].body)).model).toBe("google/gemini-3.1-flash-lite");
+    expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ model: "openai/gpt-5-nano" }), { maxRetries: 0 });
+  });
+
+  it("preserva o limite de 1200 tokens com raciocínio mínimo", async () => {
+    const { fetch } = await invoke();
+    expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ max_completion_tokens: 1200, reasoning_effort: "minimal" }), { maxRetries: 0 });
   });
 
   it("registra o modelo que respondeu com sucesso", async () => {
     const { response, log } = await invoke();
     expect(response.status).toBe(200);
-    expect(log).toHaveBeenCalledWith("[assistente] modelo usado:", "google/gemini-3.1-flash-lite");
+    expect(log).toHaveBeenCalledWith("[assistente] modelo usado:", "openai/gpt-5-nano");
   });
 
-  it("não tenta o modelo aposentado quando o gateway recusa o principal", async () => {
+  it("não tenta Gemini ou outro modelo quando o gateway recusa o principal", async () => {
     const { response, fetch, log } = await invoke(404);
     expect(response.status).toBe(502);
     expect(fetch).toHaveBeenCalledOnce();

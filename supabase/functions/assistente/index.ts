@@ -1,8 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { generateChatCompletion, GatewayError, type OpenAIChatFields, type OpenAIChatMessage } from "npm:@lovable.dev/ai-gateway@0.1.15";
+import type {} from "./generated/models.d.ts";
 
 /* Assistente do sistema (chat no canto da tela).
-   A IA (Gemini Flash-Lite via Lovable AI Gateway, cobrado nos créditos do
+   A IA (GPT-5 nano via Lovable AI Gateway, cobrado nos créditos do
    workspace Lovable) só ENTENDE o pedido e escolhe uma das ferramentas
    abaixo. Quem executa é o navegador, com a sessão do próprio usuário (as
    mesmas regras/permissões da tela), e nada é gravado sem o usuário clicar
@@ -20,17 +22,16 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-/* Modelo principal confirmado no catálogo do gateway.
-   Gemini 2.5 Flash-Lite foi aposentado em 20/10/2026; não usar como reserva. */
+/* Modelo escolhido pelo usuário, confirmado no catálogo do gateway; sem reserva. */
 const MODELOS = [
-  "google/gemini-3.1-flash-lite",
-];
+  "openai/gpt-5-nano",
+] as const;
 const MAX_MENSAGENS = 40;
 const MAX_TEXTO = 6000;
 
 const PERSONALIZACOES = ["laser", "dtf_uv", "dtf_textil", "silk", "sem"];
 
-const FERRAMENTAS = [
+const FERRAMENTAS: OpenAIChatFields["tools"] = [
   {
     type: "function",
     function: {
@@ -234,11 +235,11 @@ const promptDoSistema = (nome: string) => {
 type Msg = {
   role: "user" | "assistant" | "tool";
   content?: string | null;
-  tool_calls?: unknown[];
+  tool_calls?: Extract<OpenAIChatMessage, { role: "assistant" }>["tool_calls"];
   tool_call_id?: string;
 };
 
-const limpar = (m: Msg): Msg | null => {
+const limpar = (m: Msg): OpenAIChatMessage | null => {
   if (!m || !["user", "assistant", "tool"].includes(m.role)) return null;
   const content = typeof m.content === "string" ? m.content.slice(0, MAX_TEXTO) : null;
   if (m.role === "tool") return { role: "tool", tool_call_id: String(m.tool_call_id ?? ""), content: content ?? "" };
@@ -255,8 +256,6 @@ serve(async (req) => {
 
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-  const lovableKey = Deno.env.get("LOVABLE_API_KEY") ?? "";
-  if (!lovableKey) return json({ error: "LOVABLE_API_KEY não encontrada neste projeto." }, 500);
 
   const authHeader = req.headers.get("Authorization") ?? "";
   if (!authHeader.startsWith("Bearer ")) return json({ error: "Autenticação necessária." }, 401);
@@ -271,24 +270,27 @@ serve(async (req) => {
   const mensagens = (Array.isArray(corpo.mensagens) ? corpo.mensagens : [])
     .slice(-MAX_MENSAGENS)
     .map(limpar)
-    .filter((m): m is Msg => !!m);
+    .filter((m): m is OpenAIChatMessage => !!m);
   // A conversa recortada não pode começar com resposta de ferramenta órfã.
   while (mensagens.length && mensagens[0].role !== "user") mensagens.shift();
   if (mensagens.length === 0) return json({ error: "Mensagem vazia." }, 400);
 
   const corpoBase = {
-    messages: [{ role: "system", content: promptDoSistema(interno.nome || quem.user.email || "usuário") }, ...mensagens],
+    messages: [{ role: "system" as const, content: promptDoSistema(interno.nome || quem.user.email || "usuário") }, ...mensagens],
     tools: FERRAMENTAS,
-    tool_choice: "auto",
-    max_tokens: 1200,
+    tool_choice: "auto" as const,
+    max_completion_tokens: 1200,
+    reasoning_effort: "minimal" as const,
   };
   let resposta: Response | null = null;
   for (const model of MODELOS) {
-    resposta = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${lovableKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, ...corpoBase }),
-    });
+    try {
+      const dados = await generateChatCompletion({ model, ...corpoBase }, { maxRetries: 0 });
+      resposta = new Response(JSON.stringify(dados), { status: 200 });
+    } catch (error) {
+      if (!(error instanceof GatewayError)) throw error;
+      resposta = new Response(JSON.stringify({ error: error.message }), { status: error.httpStatus ?? 502 });
+    }
     // 400/404 por nome de modelo: tenta o próximo; qualquer outro resultado vale.
     if (resposta.status !== 400 && resposta.status !== 404) {
       if (resposta.ok) console.log("[assistente] modelo usado:", model);

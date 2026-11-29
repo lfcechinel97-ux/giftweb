@@ -35,4 +35,4 @@ Aplicar uma etapa por vez, somente após apresentar seu diff/migration e obter a
 - [x] Comparar disponibilidade, custos e adequação dos dois Gemini Flash-Lite no gateway; 2.5 tem aposentadoria em 20/10/2026.
 - [x] Fixar 3.1 como principal, remover IDs inexistentes/aposentados e registrar o modelo que respondeu; prompt/ferramentas/autenticação/CORS preservados.
 - [x] Publicar assistente; 401 sem login, 200 com sessão e buscar_produto pelo chat confirmados; 19 testes aprovados.
-- [ ] Reserva: aguarda decisão do usuário, pois o 2.5 Flash-Lite solicitado está aposentado; nenhuma substituição silenciosa.
+- [x] GPT-5 nano como único modelo, Gemini removido; função publicada, 401 sem login e buscar_produto + resposta em português pelo chat confirmados; log confirma openai/gpt-5-nano e 20 testes aprovados.
