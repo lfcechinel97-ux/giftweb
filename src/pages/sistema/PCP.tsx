@@ -36,6 +36,7 @@ import { gerarOrdemProducaoPDF } from "./ordemProducaoPDF";
 import { obterPerfil, vendedorRestritoDe, useUserRole } from "@/hooks/useUserRole";
 import { resumoPersonalizacao, rotuloPersonalizacao } from "@/lib/personalizacao";
 import { formatTelefone } from "@/lib/telefone";
+import { copiarImagemParaClipboard } from "@/lib/copiarImagem";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { ordenarTagsPorPrioridade, rotuloTag, corDaTag, pastelizar, ehTagCompra } from "@/lib/tagsPcp";
 import {
@@ -848,6 +849,76 @@ function ContatoPedido({ nome, telefone }: { nome: string | null; telefone: stri
   );
 }
 
+/** Botão "Copiar" com confirmação visual (fica verde por 1,5s). Não abre o
+ *  card nem inicia arraste ao clicar. */
+function BotaoCopiar({ rotulo, icone, onCopiar, titulo, grande }: {
+  rotulo: string;
+  icone: React.ReactNode;
+  onCopiar: () => Promise<void>;
+  titulo?: string;
+  grande?: boolean;
+}) {
+  const [estado, setEstado] = useState<"ok" | "copiando" | null>(null);
+  const clicar = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (estado === "copiando") return;
+    setEstado("copiando");
+    try {
+      await onCopiar();
+      setEstado("ok");
+      setTimeout(() => setEstado(null), 1500);
+    } catch {
+      setEstado(null);
+    }
+  };
+  return (
+    <button
+      type="button"
+      draggable={false}
+      onMouseDown={e => e.stopPropagation()}
+      onClick={clicar}
+      title={titulo}
+      className={cn(
+        "inline-flex items-center justify-center gap-1 rounded-[6px] border font-bold transition-colors",
+        grande ? "px-2.5 py-1.5 text-[12px]" : "flex-1 min-w-0 px-2 py-[5px] text-[11px]",
+      )}
+      style={estado === "ok"
+        ? { backgroundColor: "#16A34A", borderColor: "#16A34A", color: "#FFFFFF" }
+        : { backgroundColor: "#F0FDF4", borderColor: "#BBF7D0", color: "#15803D" }}
+    >
+      {estado === "copiando" ? <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+        : estado === "ok" ? <Check className="h-3 w-3 shrink-0" /> : icone}
+      <span className="truncate">{estado === "ok" ? "Copiado" : rotulo}</span>
+    </button>
+  );
+}
+
+/** Copia a foto do teste para colar no WhatsApp do cliente. */
+const copiarFotoTeste = async (url: string) => {
+  try {
+    await copiarImagemParaClipboard(url);
+    toast.success("Foto do teste copiada. É só colar (Ctrl+V) no WhatsApp.");
+  } catch (e) {
+    console.error("[PCP] copiar foto do teste falhou:", e);
+    toast.error("Não foi possível copiar a imagem. Use \"Baixar\".");
+    throw e;
+  }
+};
+
+/** Copia o WhatsApp do contato. */
+const copiarTelefone = async (telefone: string | null) => {
+  const fone = formatTelefone(telefone);
+  if (!fone) { toast.error("Pedido sem WhatsApp do contato"); throw new Error("sem telefone"); }
+  try {
+    await navigator.clipboard.writeText(fone);
+    toast.success(`WhatsApp copiado: ${fone}`);
+  } catch (e) {
+    toast.error("Não foi possível copiar o telefone");
+    throw e;
+  }
+};
+
 function PcpCard({
   row, indice, total, primeiroDoPedido, dragging, saving, atrasado, critico, highlight, comFotos,
   imprimindoOP, chat, mencoes, contato,
@@ -902,7 +973,11 @@ function PcpCard({
   /* Coletado e Enviado: as tags de volume saíram no despacho -- mostra os
      volumes gravados na Expedição quando clica no card. */
   const volumesEnviado = naColetaEnviado ? tagsVolumesDoItem(row) : [];
-  const tagsOrdenadas = ordenarTagsPorPrioridade((row.tags ?? []).filter(t => !ehTagVolume(t)));
+  /* Teste Enviado: TESTE ENVIADO e COMPRADO não dizem nada ali -- no lugar
+     entram os botões de copiar foto do teste e WhatsApp. */
+  const naColunaTesteEnviado = colunaDoStatus(row) === "teste_enviado";
+  const tagsOrdenadas = ordenarTagsPorPrioridade((row.tags ?? []).filter(t =>
+    !ehTagVolume(t) && !(naColunaTesteEnviado && (t === TAG_TESTE_ENVIADO || /^comprado/i.test(t.trim())))));
   const tagsVisiveis = tagsOrdenadas.slice(0, 3);
   const tagsOcultas = tagsOrdenadas.slice(3);
 
@@ -1102,6 +1177,26 @@ function PcpCard({
 
       {/* Rodapé — tag da etapa (pastel) + demais tags, 1 linha só. */}
       <div className="px-3 pb-2 space-y-1.5">
+        {naColunaTesteEnviado && (row.teste_anexo_url || formatTelefone(contato?.telefone ?? null)) && (
+          <div className="flex items-center gap-1.5">
+            {row.teste_anexo_url && (
+              <BotaoCopiar
+                rotulo="Foto Teste"
+                icone={<Camera className="h-3 w-3 shrink-0" />}
+                titulo="Copiar a foto do teste para colar no WhatsApp"
+                onCopiar={() => copiarFotoTeste(row.teste_anexo_url!)}
+              />
+            )}
+            {formatTelefone(contato?.telefone ?? null) && (
+              <BotaoCopiar
+                rotulo="WhatsApp"
+                icone={<Phone className="h-3 w-3 shrink-0" />}
+                titulo={`Copiar WhatsApp: ${formatTelefone(contato?.telefone ?? null)}`}
+                onCopiar={() => copiarTelefone(contato?.telefone ?? null)}
+              />
+            )}
+          </div>
+        )}
         {Etiquetas}
         {colunaDoStatus(row) === "aguardando_coleta" && ((row.tags ?? []).includes(TAG_CONFERIR_PAGAMENTO) || (row.tags ?? []).includes(TAG_COBRAR_50_FALTA)) && <InfoPagamento row={row} />}
         <CaixaVolumes tags={tagsVolume} />
@@ -2449,6 +2544,23 @@ export default function PCP() {
   const [produzirAteEdit, setProduzirAteEdit] = useState("");
   const [salvandoProduzirAte, setSalvandoProduzirAte] = useState(false);
   useEffect(() => { setProduzirAteEdit(""); }, [detalheId]);
+
+  /* Teste Enviado: abre o item já rolado até o teste físico (foto, copiar
+     imagem/WhatsApp, aprovar/recusar), sem o vendedor ter que rolar. */
+  const rolagemTopoDetalheRef = useRef<HTMLDivElement | null>(null);
+  const secaoTesteRef = useRef<HTMLDivElement | null>(null);
+  const detalheNoTesteEnviado = !!detalhe && colunaDoStatus(detalhe) === "teste_enviado";
+  useEffect(() => {
+    if (!detalheId || !detalheNoTesteEnviado) return;
+    // Espera o modal montar (abre com animação, em portal).
+    const timer = window.setTimeout(() => {
+      const cont = rolagemTopoDetalheRef.current;
+      const secao = secaoTesteRef.current;
+      if (!cont || !secao) return;
+      cont.scrollTop += secao.getBoundingClientRect().top - cont.getBoundingClientRect().top;
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [detalheId, detalheNoTesteEnviado]);
   const salvarProduzirAte = async (row: PcpRow, novaData: string) => {
     const anterior = row.pedido_data_despacho?.slice(0, 10) ?? "";
     if (!novaData || novaData === anterior) return;
@@ -3603,7 +3715,7 @@ export default function PCP() {
                     própria, e o GiftChat preenche TODO o resto -- só ele rola,
                     em vez da coluna inteira rolar junto com ele. */}
                 <div className="flex flex-col min-h-0 overflow-hidden border-r border-[var(--gw-border)]">
-                <div className={cn(
+                <div ref={rolagemTopoDetalheRef} className={cn(
                   "shrink-0 overflow-y-auto",
                   ETAPAS_ENVIO.includes(colunaDoStatus(detalhe)) ? "max-h-[58vh]" : "max-h-[38vh]",
                 )}>
@@ -3786,10 +3898,34 @@ export default function PCP() {
                       ter anexo (pra continuar visível como registro). */}
                   {(detalhe.coluna_pcp === "teste_fisico" || detalhe.coluna_pcp === "teste_fisico_terceirizada"
                     || detalhe.coluna_pcp === "teste_enviado" || detalhe.teste_anexo_url) && (
-                    <div className="px-5 py-4 border-b border-[var(--gw-border)] space-y-2.5">
-                      <p className="gw-label flex items-center gap-1.5">
-                        <Camera className="h-3.5 w-3.5" /> Teste físico
-                      </p>
+                    <div ref={secaoTesteRef} className="px-5 py-4 border-b border-[var(--gw-border)] space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p className="gw-label flex items-center gap-1.5">
+                          <Camera className="h-3.5 w-3.5" /> Teste físico
+                        </p>
+                        {(() => {
+                          const ct = contatosPedido.get(detalhe.pedido_id);
+                          const fone = formatTelefone(ct?.telefone ?? null);
+                          if (!fone) return null;
+                          return (
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="flex items-center gap-1 text-[12px] text-[var(--gw-text-secondary)] min-w-0">
+                                <Phone className="h-3.5 w-3.5 shrink-0 text-[#16A34A]" />
+                                <span className="truncate">
+                                  {ct?.nome && <span className="font-semibold">{ct.nome} · </span>}
+                                  <span className="gw-num">{fone}</span>
+                                </span>
+                              </span>
+                              <BotaoCopiar
+                                grande
+                                rotulo="Copiar WhatsApp"
+                                icone={<Copy className="h-3 w-3 shrink-0" />}
+                                onCopiar={() => copiarTelefone(ct?.telefone ?? null)}
+                              />
+                            </div>
+                          );
+                        })()}
+                      </div>
                       {detalhe.teste_anexo_url ? (
                         <div className="flex items-center gap-3">
                           <img
@@ -3810,6 +3946,13 @@ export default function PCP() {
                               >
                                 <Download className="h-3 w-3" /> Baixar para enviar ao cliente
                               </a>
+                              <BotaoCopiar
+                                grande
+                                rotulo="Copiar imagem"
+                                icone={<Copy className="h-3 w-3 shrink-0" />}
+                                titulo="Copia a foto: é só colar (Ctrl+V) no WhatsApp do cliente"
+                                onCopiar={() => copiarFotoTeste(detalhe.teste_anexo_url!)}
+                              />
                               <button
                                 type="button"
                                 onClick={() => abrirSeletorTeste(detalhe)}
