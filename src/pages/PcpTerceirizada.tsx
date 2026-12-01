@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, LogOut, Package, Upload, Boxes, Video as VideoIcon, Clock } from "lucide-react";
+import { Loader2, LogOut, Package, Upload, Boxes, Video as VideoIcon, Clock, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { sizedImage } from "@/lib/imageSize";
 import { uploadAnexoPcp, MockupUploadError } from "@/lib/uploadMockup";
@@ -904,7 +904,14 @@ function DetalheModal({
             )}
             {item.logo_url && (
               <div className="rounded-[8px] bg-[#F1F5F9] border border-[#E2E8F0] px-3 py-2 flex items-center gap-3">
-                <img src={sizedImage(item.logo_url, 100)} alt="Logo do cliente" className="h-11 w-11 rounded-[6px] object-contain bg-white border border-[#E2E8F0] shrink-0" />
+                {/\.(jpe?g|png|webp|gif|svg)(\?|$)/i.test(item.logo_url) ? (
+                  <img src={sizedImage(item.logo_url, 100)} alt="Logo do cliente" className="h-11 w-11 rounded-[6px] object-contain bg-white border border-[#E2E8F0] shrink-0" />
+                ) : (
+                  /* PDF/AI/CDR: não dá miniatura -- ícone de arquivo em vez de imagem quebrada. */
+                  <span className="h-11 w-11 rounded-[6px] bg-white border border-[#E2E8F0] shrink-0 flex items-center justify-center text-[#64748B]">
+                    <FileText className="h-5 w-5" />
+                  </span>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="text-[12.5px] font-semibold text-[#0F172A]">Logo do cliente</p>
                   <p className="text-[11px] text-[#64748B] truncate">
