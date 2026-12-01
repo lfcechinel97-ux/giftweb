@@ -149,6 +149,8 @@ export const ESTILO_CATALOGO = `
 .gwc-info{padding:10px 11px 11px;display:flex;flex-direction:column;flex:1;gap:7px}
 .gwc-info h3{font-size:12.5px;font-weight:500;line-height:1.35;color:var(--ink-2);min-height:2.7em;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gwc-tit{display:flex;flex-direction:column;gap:2px}
+.gwc-cod{font-size:10.5px;line-height:1.2;color:var(--muted);letter-spacing:.02em;font-variant-numeric:tabular-nums}
 /* Bolinhas maiores e com anel branco + sombra: a 13px chapadas elas sumiam
    no card. O anel separa a cor do fundo e vale principalmente pras claras
    (branco, off white), que antes ficavam invisiveis. */
