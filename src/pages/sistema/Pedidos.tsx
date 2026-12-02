@@ -4,7 +4,7 @@ import { dataValida, paginasVisiveis, useAoMudar, useEstadoPersistente, useResta
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Search, SlidersHorizontal, Printer, Trash2, Ban, Copy, MoreHorizontal, Pencil,
+  Search, SlidersHorizontal, Printer, Trash2, Ban, Copy, MoreHorizontal, Pencil, FileText, CopyPlus,
   ChevronLeft, ChevronRight, X, ShoppingCart, Plus, ArrowRight,
   CalendarDays, CreditCard, User as UserIcon, CheckCircle2, CircleDashed,
 } from "lucide-react";
@@ -20,7 +20,8 @@ import { Thumb, StatusBadge } from "@/components/sistema/ui";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { statusInfo, ordemDaColuna, etapaPcpDoStatus, opcoesEtapasPcp } from "@/lib/statusPedido";
 import { ordenarTagsPorPrioridade, rotuloTag } from "@/lib/tagsPcp";
-import { useSistema, clienteDisplay, type Pedido } from "@/contexts/SistemaContext";
+import { useSistema, clienteDisplay, mapPedido, type Pedido } from "@/contexts/SistemaContext";
+import { duplicarPedido } from "@/lib/duplicarPedido";
 import { supabase } from "@/integrations/supabase/client";
 import { obterPerfil, vendedorRestritoDe, useUserRole } from "@/hooks/useUserRole";
 import { excluirPedidoDefinitivo } from "@/lib/excluirPedido";
@@ -32,6 +33,8 @@ import { resumoPersonalizacao } from "@/lib/personalizacao";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 // jsPDF (~400 KB) só é baixado quando o PDF é gerado, não ao abrir a tela.
+const gerarPDFPedidoCompra = (...args: Parameters<typeof import("./pdf").gerarPDFPedidoCompra>) =>
+  import("./pdf").then((m) => m.gerarPDFPedidoCompra(...args));
 const gerarOrdemProducaoPDF = (...args: Parameters<typeof import("./ordemProducaoPDF").gerarOrdemProducaoPDF>) =>
   import("./ordemProducaoPDF").then((m) => m.gerarOrdemProducaoPDF(...args));
 
@@ -121,7 +124,7 @@ const Numero = ({ rotulo, children }: { rotulo: string; children: React.ReactNod
 export default function Pedidos() {
   const navigate = useNavigate();
   const {
-    pedidos, pedidosTotal, updatePedido, clientes, vendedores, meiosPagamento,
+    pedidos, pedidosTotal, updatePedido, clientes, vendedores, meiosPagamento, transportadoras,
     refreshPedidos, ensureClientes, currentVendedor,
   } = useSistema();
 
@@ -405,6 +408,39 @@ export default function Pedidos() {
   };
 
   const handlePrintPDF = (p: Pedido) => gerarOrdemProducaoPDF(p, { clientes, vendedores, transportadoras: [] });
+
+  /* Pedido de compra: mesmo layout do orçamento. Lê o pedido completo do
+     banco (a lista pode vir sem todos os campos). */
+  const handleImprimirPedido = async (p: Pedido) => {
+    const { data, error } = await supabase.from("sistema_pedidos").select("*").eq("id", p.id).single();
+    if (error || !data) { toast.error("Não foi possível carregar o pedido para imprimir."); return; }
+    const completo = mapPedido(data);
+    const cliente = clientes.find(c => c.id === completo.clienteId);
+    try {
+      await gerarPDFPedidoCompra(completo, { clientes, vendedores, meiosPagamento, transportadoras, origens: [] }, cliente?.nome);
+    } catch (e) {
+      console.error("[Pedidos] imprimir pedido falhou:", e);
+      toast.error("Não foi possível gerar o PDF do pedido.");
+    }
+  };
+
+  /* Duplicar: cria um pedido igual e já abre ele pra editar. */
+  const [duplicando, setDuplicando] = useState(false);
+  const handleDuplicar = async (p: Pedido) => {
+    if (duplicando) return;
+    setDuplicando(true);
+    try {
+      const perfil = await obterPerfil(qc);
+      // Vendedor restrito: a cópia fica com ele (senão some da lista dele).
+      const novoId = await duplicarPedido(p.id, vendedorRestritoDe(perfil) ? perfil.vendedorId : null);
+      toast.success(`Pedido ${p.numero} duplicado. Ajuste o que precisar e informe o "Produzir até".`);
+      abrirPedido(novoId);
+    } catch (e: unknown) {
+      toast.error(`Não foi possível duplicar o pedido. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setDuplicando(false);
+    }
+  };
 
   /* Excluir de vez (só admin/gerente) -- diferente de "Cancelar pedido",
      que mantém o pedido na aba Cancelados. */
@@ -808,8 +844,14 @@ export default function Pedidos() {
                       <DropdownMenuItem onClick={() => handleCopiarNumero(p)}>
                         <Copy className="h-3.5 w-3.5 mr-2" /> Copiar número
                       </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => void handleImprimirPedido(p)}>
+                        <FileText className="h-3.5 w-3.5 mr-2" /> Imprimir pedido
+                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => handlePrintPDF(p)}>
                         <Printer className="h-3.5 w-3.5 mr-2" /> Ordem de produção
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => void handleDuplicar(p)} disabled={duplicando}>
+                        <CopyPlus className="h-3.5 w-3.5 mr-2" /> Duplicar pedido
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => updatePedido(p.id, { status: "cancelado" })} style={{ color: "var(--gw-danger)" }}>
                         <Ban className="h-3.5 w-3.5 mr-2" /> Cancelar pedido

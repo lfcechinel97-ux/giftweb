@@ -1103,15 +1103,17 @@ function PcpCard({
             <VendedorIcone nome={row.pedido_vendedor_nome} className="absolute right-1.5 top-1.5" />
             {/* Data limite de produção do pedido — a produção se guia por ela
                 (mesma data que o "Mais urgente" usa pra ordenar). */}
-            {produzirAte && (
-              <span
-                className="absolute left-1/2 top-1.5 -translate-x-1/2 flex flex-col items-center leading-none rounded-[5px] px-[7px] py-[3px] bg-white text-black border border-[var(--gw-border)]"
-                title="Data limite de produção"
-              >
-                <span className="text-[8px] font-semibold tracking-wide">PRODUZIR ATÉ</span>
-                <span className="text-[13px] font-extrabold gw-num mt-[2px]">{produzirAte}</span>
-              </span>
-            )}
+            {/* Sem data: o vendedor ainda não escolheu (não é mais estimada). */}
+            <span
+              className={cn(
+                "absolute left-1/2 top-1.5 -translate-x-1/2 flex flex-col items-center leading-none rounded-[5px] px-[7px] py-[3px] border",
+                produzirAte ? "bg-white text-black border-[var(--gw-border)]" : "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
+              )}
+              title={produzirAte ? "Data limite de produção" : "O vendedor ainda não informou o Produzir até"}
+            >
+              <span className="text-[8px] font-semibold tracking-wide">PRODUZIR ATÉ</span>
+              <span className="text-[13px] font-extrabold gw-num mt-[2px]">{produzirAte || "SEM DATA"}</span>
+            </span>
             {(chat?.nao_lidas || mencoes.length > 0) && (
               <div className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
                 {!!chat?.nao_lidas && (
@@ -1168,9 +1170,9 @@ function PcpCard({
             {tecnica && (
               <span className="text-[11px] text-[var(--gw-text-secondary)] truncate">{tecnica}</span>
             )}
-            {produzirAte && (
-              <span className="ml-auto shrink-0 text-[10px] font-bold text-black">Produzir até {produzirAte}</span>
-            )}
+            <span className={cn("ml-auto shrink-0 text-[10px] font-bold", produzirAte ? "text-black" : "text-[#B91C1C]")}>
+              Produzir até {produzirAte || "sem data"}
+            </span>
           </div>
         )}
       </div>
@@ -3254,7 +3256,7 @@ export default function PCP() {
                           <span className="min-w-0 flex-1">
                             <span className="block text-[13px]"><span className="gw-num font-bold">{p.numero}</span> · {p.cliente}</span>
                             <span className="block text-[11px] text-muted-foreground">
-                              {p.produzirAte && <span className="font-semibold text-foreground">Produzir até {dataCurtaSemFuso(p.produzirAte)} · </span>}
+                              <span className={p.produzirAte ? "font-semibold text-foreground" : "font-semibold text-[#B91C1C]"}>Produzir até {p.produzirAte ? dataCurtaSemFuso(p.produzirAte) : "sem data"} · </span>
                               {p.itens} {p.itens === 1 ? "item" : "itens"} · {[...p.colunas].join(", ")}
                             </span>
                           </span>
