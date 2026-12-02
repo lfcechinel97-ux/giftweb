@@ -364,7 +364,12 @@ export default function Orcamentos() {
       });
     const orcModificado = { ...orc, itens: itensAprovados };
     aprovarOrcamento(orcModificado.id).then((p) => {
-      if (p) toast.success(`Orçamento aprovado! Pedido ${p.numero} criado.`);
+      if (!p) return;
+      toast.success(`Orçamento aprovado! Pedido ${p.numero} criado — informe o "Produzir até".`);
+      /* Já abre o pedido criado: o vendedor completa os dados (o "Produzir
+         até" vem vazio e é obrigatório). */
+      salvarRolagem();
+      navigate(`/sistema/pedidos/${p.id}`);
     });
     setAprovarOrc(null);
   };
