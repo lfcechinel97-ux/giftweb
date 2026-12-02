@@ -11,8 +11,10 @@ import { useNavigate } from "react-router-dom";
 import { dataValida, paginasVisiveis, useAoMudar, useEstadoPersistente, useRestaurarRolagem } from "@/lib/listaPersistente";
 import {
   Check, Filter, Plus, Search, Trash2, FileText, Package, Printer, X, MoreHorizontal,
-  Pencil, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, Truck, Phone, User,
+  Pencil, ChevronDown, ChevronLeft, ChevronRight, CalendarDays, Truck, Phone, User, CopyPlus,
 } from "lucide-react";
+import { copiarItens } from "@/lib/duplicarPedido";
+import type { QuoteItem } from "@/contexts/SistemaContext";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -209,6 +211,7 @@ export default function Orcamentos() {
     removeOrcamento,
     updateOrcamento,
     aprovarOrcamento,
+    addOrcamento,
     clientes,
     vendedores,
     transportadoras,
@@ -372,6 +375,46 @@ export default function Orcamentos() {
       navigate(`/sistema/pedidos/${p.id}`);
     });
     setAprovarOrc(null);
+  };
+
+  /* Duplicar: orçamento novo (aberto) com os mesmos dados, já aberto pra
+     editar. Itens ganham id novo; datas de produção não são copiadas. */
+  const [duplicando, setDuplicando] = useState(false);
+  const handleDuplicar = async (o: Orcamento) => {
+    if (duplicando) return;
+    setDuplicando(true);
+    try {
+      const full = (await fetchOrcamentoCompleto(o.id)) ?? o;
+      if (full.itens.length === 0) { toast.error("Não foi possível carregar os itens do orçamento."); return; }
+      const novo = await addOrcamento({
+        clienteId: full.clienteId,
+        clienteSnapshot: full.clienteSnapshot,
+        contatoNome: full.contatoNome,
+        contatoTelefone: full.contatoTelefone,
+        contatoEmail: full.contatoEmail,
+        vendedorId: full.vendedorId,
+        origemId: full.origemId,
+        itens: copiarItens(full.itens) as unknown as QuoteItem[],
+        subtotal: full.subtotal,
+        freteTipo: full.freteTipo,
+        freteValor: full.freteValor,
+        transportadoraId: full.transportadoraId,
+        prazoEntrega: full.prazoEntrega,
+        prazoEntregaAte: full.prazoEntregaAte,
+        pagamentoId: full.pagamentoId,
+        observacoes: full.observacoes,
+        anexoUrl: full.anexoUrl,
+        prazoProducaoDias: full.prazoProducaoDias,
+        status: "aberto",
+      });
+      toast.success(`Orçamento ${o.numero} duplicado como ${novo.numero}.`);
+      salvarRolagem();
+      navigate(`/sistema/orcamentos/${novo.id}`);
+    } catch (e: unknown) {
+      toast.error(`Não foi possível duplicar o orçamento. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setDuplicando(false);
+    }
   };
 
   const handleDelete = (id: string) => {
@@ -718,6 +761,9 @@ export default function Orcamentos() {
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => handleImprimir(o)}>
                         <Printer className="h-3.5 w-3.5 mr-2" /> Imprimir
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => void handleDuplicar(o)} disabled={duplicando}>
+                        <CopyPlus className="h-3.5 w-3.5 mr-2" /> Duplicar
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => setDeleteId(o.id)} style={{ color: "var(--gw-danger)" }}>
                         <Trash2 className="h-3.5 w-3.5 mr-2" /> Excluir

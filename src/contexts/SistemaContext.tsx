@@ -368,7 +368,7 @@ const orcamentoToDb = (o: Partial<Orcamento>): any => {
   out.updated_at = new Date().toISOString();
   return out;
 };
-const mapPedido = (r: any): Pedido => ({
+export const mapPedido = (r: any): Pedido => ({
   id: r.id, numero: r.numero, orcamentoId: r.orcamento_id ?? "",
   clienteId: r.cliente_id ?? "",
   clienteSnapshot: r.cliente_snapshot ?? undefined,

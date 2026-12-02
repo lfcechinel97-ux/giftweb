@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import type { Orcamento, Cliente, LookupItem } from "@/contexts/SistemaContext";
+import type { Orcamento, Cliente, LookupItem, Pedido } from "@/contexts/SistemaContext";
 import { getNormalizedPriceRows } from "@/utils/price";
 import { resumoPersonalizacao } from "@/lib/personalizacao";
 
@@ -166,7 +166,11 @@ export async function gerarPDFOrcamento(
   sis?: Sis,
   clienteNome?: string,
   formatos: FormatosOrcamento = { pdf: true },
+  /** "pedido": mesmo layout, como PEDIDO DE COMPRA (sem validade; mostra o
+   *  "Produzir até" no lugar). */
+  documento: { tipo: "orcamento" } | { tipo: "pedido"; produzirAte?: string | null } = { tipo: "orcamento" },
 ): Promise<void> {
+  const ehPedido = documento.tipo === "pedido";
   const sistema = sis || { clientes: [], vendedores: [], meiosPagamento: [], transportadoras: [], origens: [] };
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
@@ -197,10 +201,15 @@ export async function gerarPDFOrcamento(
   const dataEmissao = formatDate(orc.createdAt);
   const dataValidade = new Date(orc.createdAt);
   dataValidade.setDate(dataValidade.getDate() + 7);
+  /* Orçamento: validade de 7 dias. Pedido: data limite de produção. */
+  const rotuloPrazo = ehPedido ? "PRODUZIR ATÉ" : "VALIDADE";
+  const valorPrazo = ehPedido
+    ? (documento.produzirAte ? formatDate(`${documento.produzirAte.slice(0, 10)}T12:00:00`) : "A definir")
+    : formatDate(dataValidade.toISOString());
 
   doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, [170, 188, 210]);
   doc.setCharSpace(1.2);
-  doc.text("ORÇAMENTO Nº", W - M, 32, { align: "right" });
+  doc.text(ehPedido ? "PEDIDO DE COMPRA Nº" : "ORÇAMENTO Nº", W - M, 32, { align: "right" });
   doc.setCharSpace(0);
   doc.setFont("helvetica", "bold"); doc.setFontSize(24); setText(doc, C.white);
   doc.text(orc.numero, W - M, 58, { align: "right" });
@@ -347,7 +356,7 @@ export async function gerarPDFOrcamento(
 
   // ── PRODUTOS ─────────────────────────────────────────────────────────────
   doc.setFont("helvetica", "bold"); doc.setFontSize(10); setText(doc, C.ink);
-  doc.text("ITENS DA PROPOSTA", M, y);
+  doc.text(ehPedido ? "ITENS DO PEDIDO" : "ITENS DA PROPOSTA", M, y);
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
   doc.text(`${orc.itens.length} ${orc.itens.length === 1 ? "item" : "itens"}`, W - M, y, { align: "right" });
   y += 12;
@@ -507,14 +516,14 @@ export async function gerarPDFOrcamento(
   doc.text(lookupName(sistema.meiosPagamento, orc.pagamentoId), M + padL, y + 36);
 
   doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, C.muted);
-  doc.text("VALIDADE", M + padL, y + 56);
+  doc.text(rotuloPrazo, M + padL, y + 56);
   doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); setText(doc, C.accentDark);
-  doc.text(formatDate(dataValidade.toISOString()), M + padL, y + 70);
+  doc.text(valorPrazo, M + padL, y + 70);
 
   // Lado DIREITO: VALOR TOTAL (destaque) — sem charSpace para não estourar a borda
   const totalRx = W - M - padR;
   doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, C.muted);
-  doc.text("VALOR TOTAL DA PROPOSTA", totalRx, y + 22, { align: "right" });
+  doc.text(ehPedido ? "VALOR TOTAL DO PEDIDO" : "VALOR TOTAL DA PROPOSTA", totalRx, y + 22, { align: "right" });
 
   if (economia > 0) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.subtle);
@@ -554,7 +563,7 @@ export async function gerarPDFOrcamento(
     },
     { label: "FORMA DE PAGAMENTO", value: lookupName(sistema.meiosPagamento, orc.pagamentoId) },
     { label: "TRANSPORTE", value: orc.freteTipo === "FOB" ? "FOB" : lookupName(sistema.transportadoras, orc.transportadoraId) },
-    { label: "VALIDADE", value: formatDate(dataValidade.toISOString()) },
+    { label: rotuloPrazo, value: valorPrazo },
   ];
 
   const gap = 8;
@@ -616,12 +625,45 @@ export async function gerarPDFOrcamento(
     .replace(/[^a-zA-Z0-9\s]/g, "")
     .trim()
     .replace(/\s+/g, " ");
-  const nomeArquivo = `Proposta GiftWeb x ${nomeClienteLimpo} - ${orc.numero}`;
+  const nomeArquivo = `${ehPedido ? "Pedido de Compra" : "Proposta"} GiftWeb x ${nomeClienteLimpo} - ${orc.numero}`;
   if (formatos.pdf) doc.save(`${nomeArquivo}.pdf`);
   if (formatos.png) {
     const png = await pdfParaPng(doc.output("arraybuffer"));
     baixarBlob(png, `${nomeArquivo}.png`);
   }
+}
+
+// ─── Pedido de compra (mesmo layout do orçamento) ─────────────────────────
+/** Imprime o pedido no layout do orçamento, como PEDIDO DE COMPRA. Itens
+ *  cancelados ficam de fora. */
+export async function gerarPDFPedidoCompra(pedido: Pedido, sis?: Sis, clienteNome?: string): Promise<void> {
+  const itens = (pedido.itens ?? []).filter(i => !(i as { cancelado?: boolean }).cancelado);
+  const subtotal = itens.reduce((s, i) => s + (Number(i.quantidade) || 0) * (Number(i.precoUnitario) || 0), 0);
+  const comoOrcamento = {
+    id: pedido.id,
+    numero: pedido.numero,
+    clienteId: pedido.clienteId,
+    clienteSnapshot: pedido.clienteSnapshot,
+    contatoNome: pedido.contatoNome,
+    contatoTelefone: pedido.contatoTelefone,
+    contatoEmail: pedido.contatoEmail,
+    vendedorId: pedido.vendedorId,
+    itens,
+    subtotal,
+    freteTipo: pedido.freteTipo,
+    freteValor: Number(pedido.freteValor) || 0,
+    transportadoraId: pedido.transportadoraId,
+    prazoEntrega: pedido.prazoEntrega,
+    pagamentoId: pedido.pagamentoId,
+    observacoes: pedido.observacoes,
+    status: "aprovado",
+    createdAt: pedido.createdAt,
+    updatedAt: pedido.updatedAt,
+  } as unknown as Orcamento;
+  await gerarPDFOrcamento(comoOrcamento, sis, clienteNome, { pdf: true }, {
+    tipo: "pedido",
+    produzirAte: pedido.dataDespacharAte ?? pedido.dataProduzirAte ?? null,
+  });
 }
 
 // ─── Pedido (mantém formato simples) ──────────────────────────────────────
