@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import type { Pedido, PedidoItem, Cliente, LookupItem, Transportadora } from "@/contexts/SistemaContext";
 import { resumoPersonalizacao } from "@/lib/personalizacao";
+import { nomesDoItem } from "@/lib/nomesItem";
 
 /* Ficha OPERACIONAL de produção — não é pedido nem nota.
    A4 retrato, produtos sempre empilhados (nunca lado a lado), no máximo 3
@@ -95,8 +96,11 @@ export async function gerarOrdemProducaoPDF(pedido: Pedido, sis: Sis): Promise<v
       item,
       indice: i + 1,
       imagem: src ? await loadImageAsDataURL(src) : null,
-      personalizacao: [resumoPersonalizacao(item), (item.observacao || "").trim()]
-        .filter(Boolean).join("\n"),
+      personalizacao: [
+        resumoPersonalizacao(item),
+        (item.observacao || "").trim(),
+        nomesDoItem(item).length > 0 ? `Nomes: ${nomesDoItem(item).length} (lista no final da O.P.)` : "",
+      ].filter(Boolean).join("\n"),
       variacao: variacaoDoItem(item.nome, item.varianteSlug),
     });
   }
@@ -339,14 +343,77 @@ export async function gerarOrdemProducaoPDF(pedido: Pedido, sis: Sis): Promise<v
       y += alturaCard + ESPACO_CARD;
     }
 
+  });
+
+  /* ── Lista de nomes (checklist em 3 colunas) ────────────────────────
+     Depois dos cards, em folha própria: cada item com nomes ganha um
+     bloco com quadradinho pra produção marcar o que já gravou. A ordem
+     é por coluna (de cima pra baixo), como a lista foi colada. */
+  const comNomes = preparados.filter(p => nomesDoItem(p.item).length > 0);
+  if (comNomes.length > 0) {
+    const COLUNAS = 3;
+    const LINHA = 13.5;
+    const larguraCol = larguraUtil / COLUNAS;
+    const fim = H - MARGEM - 10;
+    doc.addPage();
+    let y = desenharCabecalho(true);
+
+    for (const p of comNomes) {
+      const nomes = nomesDoItem(p.item);
+      // Título do bloco precisa de espaço pra pelo menos 2 linhas de nomes.
+      if (y + 26 + LINHA * 2 > fim) { doc.addPage(); y = desenharCabecalho(true); }
+
+      const titulo = (continuacao: boolean) => {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.setTextColor(...AZUL_ESCURO);
+        const t = `NOMES · Item ${p.indice} · ${p.item.nome}`;
+        const linha = (doc.splitTextToSize(t, larguraUtil - 110) as string[])[0];
+        doc.text(linha + (continuacao ? " (cont.)" : ""), MARGEM, y + 10);
+        doc.setFontSize(9);
+        doc.setTextColor(...VERDE);
+        doc.text(`${nomes.length} nome(s)`, W - MARGEM, y + 10, { align: "right" });
+        doc.setDrawColor(...BORDA);
+        doc.line(MARGEM, y + 16, W - MARGEM, y + 16);
+        y += 28;
+      };
+
+      let i = 0;
+      let continuacao = false;
+      while (i < nomes.length) {
+        titulo(continuacao);
+        const linhasNaFolha = Math.max(1, Math.floor((fim - y) / LINHA));
+        const restantes = nomes.length - i;
+        const porColuna = Math.min(linhasNaFolha, Math.ceil(restantes / COLUNAS));
+        const lote = nomes.slice(i, i + porColuna * COLUNAS);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(...TEXTO);
+        lote.forEach((nome, k) => {
+          const col = Math.floor(k / porColuna);
+          const lin = k % porColuna;
+          const x = MARGEM + col * larguraCol;
+          const yy = y + lin * LINHA;
+          doc.setDrawColor(...TEXTO_FRACO);
+          doc.rect(x, yy - 7, 7, 7);
+          const txt = (doc.splitTextToSize(nome, larguraCol - 18) as string[])[0];
+          doc.text(txt, x + 11, yy);
+        });
+        y += porColuna * LINHA + 12;
+        i += lote.length;
+        if (i < nomes.length) { doc.addPage(); y = desenharCabecalho(true); continuacao = true; }
+      }
+    }
+  }
+
+  const totalPaginas = doc.getNumberOfPages();
+  for (let n = 1; n <= totalPaginas; n++) {
+    doc.setPage(n);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
     doc.setTextColor(...TEXTO_FRACO);
-    doc.text(
-      `Pedido ${pedido.numero} · Página ${idx + 1} de ${paginas.length}`,
-      W - MARGEM, H - 14, { align: "right" },
-    );
-  });
+    doc.text(`Pedido ${pedido.numero} · Página ${n} de ${totalPaginas}`, W - MARGEM, H - 14, { align: "right" });
+  }
 
   doc.save(`OrdemProducao_${pedido.numero}.pdf`);
 }

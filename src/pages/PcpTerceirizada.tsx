@@ -1,3 +1,5 @@
+import { NomesLeitura } from "@/components/sistema/NomesItem";
+import { nomesDoItem } from "@/lib/nomesItem";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, LogOut, Package, Upload, Boxes, Video as VideoIcon, Clock, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -39,6 +41,8 @@ interface LinhaTerceirizada {
   logo_dimensao_tipo: string | null;
   logo_link_id: string | null;
   logo_expira_em: string | null;
+  /** Nomes da gravação (lista do item do pedido). */
+  nomes: string[] | null;
 }
 
 const PEDIDO_PALETTE = [
@@ -849,6 +853,8 @@ function DetalheModal({
               </div>
             )}
           </div>
+          {/* Lista de nomes da gravação: checklist com rolagem + copiar. */}
+          <NomesLeitura nomes={nomesDoItem(item)} alturaMax={140} />
         </div>
 
         {fotoAberta && foto && (

@@ -1,3 +1,5 @@
+import { NomesLeitura } from "@/components/sistema/NomesItem";
+import { nomesDoItem } from "@/lib/nomesItem";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -131,6 +133,8 @@ interface PcpRow {
   arte_anexo_url: string | null;
   /** Todas as artes/logos do item (itens antigos só têm arte_anexo_url). */
   artes_anexos: { url: string; nome: string }[] | null;
+  /** Nomes da gravação (lista do item do pedido) -- vw_pcp.item_nomes. */
+  item_nomes?: string[] | null;
   pedido_anexos: { url: string; nome: string; criadoEm: string }[] | null;
 }
 
@@ -3870,7 +3874,7 @@ export default function PCP() {
                       Segue o pedido por todas as etapas, separada do chat
                       (que é conversa; isto é instrução que não pode rolar
                       pra fora de vista). */}
-                  {(detalhe.pedido_observacoes || detalhe.item_observacao) && (
+                  {(detalhe.pedido_observacoes || detalhe.item_observacao || nomesDoItem({ nomes: detalhe.item_nomes }).length > 0) && (
                     <div className="px-5 py-4 border-b border-[var(--gw-border)] space-y-1.5">
                       <p className="gw-label flex items-center gap-1.5">
                         <FileText className="h-3.5 w-3.5" /> Observação
@@ -3893,6 +3897,7 @@ export default function PCP() {
                         </div>
                       )}
                       </div>
+                      <NomesLeitura nomes={nomesDoItem({ nomes: detalhe.item_nomes })} />
                     </div>
                   )}
 

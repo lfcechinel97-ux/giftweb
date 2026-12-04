@@ -162,6 +162,9 @@ export interface PedidoItem {
   /** Todas as artes/logos do item (pode ser mais de uma). `arteAnexoUrl`
       continua sendo a primeira, por compatibilidade. Ver src/lib/artesItem.ts. */
   artesAnexos?: { url: string; nome: string }[];
+  /** Nomes da gravação (um por peça), separados da observação. Undefined =
+      item sem nomes; [] = caixa "Nomes" marcada, ainda vazia. */
+  nomes?: string[];
   personalizacao?: TipoPersonalizacao;
   aplicacoes?: number;
   /** Item trazido do Calcme na migração: mantém o nome de lá, sem vínculo com o catálogo. */
