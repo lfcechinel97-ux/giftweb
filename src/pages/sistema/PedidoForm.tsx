@@ -1,3 +1,4 @@
+import { NomesEditor } from "@/components/sistema/NomesItem";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { excluirPedidoDefinitivo } from "@/lib/excluirPedido";
 import { formatTelefone } from "@/lib/telefone";
@@ -124,6 +125,13 @@ function Indicador({ icon, rotulo, children, cor = COR.navy }: { icon?: React.Re
     </div>
   );
 }
+
+/** Textarea que cresce com o conteúdo (ref callback e onChange). */
+const autoAltura = (el: HTMLTextAreaElement | null) => {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight + 2}px`;
+};
 
 const PedidoForm: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -1026,19 +1034,50 @@ const PedidoForm: React.FC = () => {
                   </div>
 
                   {/* Personalização + arte */}
-                  <div className="flex items-center gap-2 pl-[68px]">
-                    <input
+                  <div className="flex items-start gap-2 pl-[68px]">
+                    {/* Várias linhas: Shift+Enter quebra a linha; colar mantém as
+                        quebras (o campo antigo era de uma linha só e grudava os
+                        nomes colados). Cresce com o texto. */}
+                    <textarea
                       value={item.observacao ?? ""}
+                      rows={1}
+                      ref={autoAltura}
                       onChange={e => {
                         const v = e.target.value;
+                        autoAltura(e.target);
                         setItens(prev => prev.map(i => (i.id === item.id ? { ...i, observacao: v } : i)));
                       }}
-                      placeholder="Personalização — técnica, cor, nomes da gravação"
-                      className="h-8 px-2.5 flex-1 min-w-0 rounded-[8px] text-[12.5px] bg-white border border-[#D9DEE5]
-                                 hover:border-[#B8C0CC] focus:border-[var(--gw-primary)]
+                      onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) e.preventDefault(); }}
+                      placeholder="Personalização — técnica, cor (Shift+Enter para nova linha)"
+                      className="min-h-8 py-[6px] px-2.5 flex-1 min-w-0 rounded-[8px] text-[12.5px] leading-[1.45] bg-white border border-[#D9DEE5]
+                                 hover:border-[#B8C0CC] focus:border-[var(--gw-primary)] resize-none overflow-hidden
                                  focus:outline-none transition-colors placeholder:text-[var(--gw-text-muted)]"
                       style={{ color: "var(--gw-text)" }}
                     />
+                    <label
+                      className="shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-[8px] text-[12px] font-semibold bg-white cursor-pointer select-none"
+                      style={{ border: `1px solid ${COR.azul}`, color: COR.azul }}
+                      title="Lista de nomes para gravar (um por peça)"
+                    >
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5 accent-[#075BE8]"
+                        checked={item.nomes !== undefined}
+                        onChange={e => {
+                          const marcar = e.target.checked;
+                          const qtd = item.nomes?.length ?? 0;
+                          if (!marcar && qtd > 0 && !window.confirm(`Tirar a lista de ${qtd} nomes deste item?`)) return;
+                          setItens(prev => prev.map(i => {
+                            if (i.id !== item.id) return i;
+                            if (marcar) return { ...i, nomes: i.nomes ?? [] };
+                            const semNomes = { ...i };
+                            delete semNomes.nomes;
+                            return semNomes;
+                          }));
+                        }}
+                      />
+                      Nomes{item.nomes?.length ? ` (${item.nomes.length})` : ""}
+                    </label>
                     <button
                       type="button"
                       onClick={() => escolherArte(item.id)}
@@ -1052,6 +1091,14 @@ const PedidoForm: React.FC = () => {
                       {artesDoItem(item).length > 0 ? "Outra arte" : "Anexar arte"}
                     </button>
                   </div>
+                  {item.nomes !== undefined && (
+                    <div className="pl-[68px]">
+                      <NomesEditor
+                        nomes={item.nomes}
+                        onChange={nomes => setItens(prev => prev.map(i => (i.id === item.id ? { ...i, nomes } : i)))}
+                      />
+                    </div>
+                  )}
                   {artesDoItem(item).length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pl-[68px]">
                       {artesDoItem(item).map((a, idx) => (
