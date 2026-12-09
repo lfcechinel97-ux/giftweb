@@ -8,7 +8,7 @@ const formatCurrency = (value: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 import { useSistema, type QuoteItem, type Orcamento } from "@/contexts/SistemaContext";
 import ClienteDialog from "./ClienteDialog";
-import { useSistemaProducts } from "./useSistemaProducts";
+import { buscarProdutosParaOrcamento, useSistemaProducts } from "./useSistemaProducts";
 import { getEffectiveUnitPrice, getNormalizedPriceRows } from "@/utils/price";
 import { cnpjMask, cpfMask } from "./cnpj";
 import { uploadMockup } from "@/lib/uploadMockup";
@@ -1186,17 +1186,15 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!searchTerm.trim()) {
-      setFilteredProducts(parentProducts.slice(0, 10));
-      setIsSearchingProducts(false);
-      return;
-    }
+    const vazio = !searchTerm.trim();
+    if (vazio) setFilteredProducts((atual) => (atual.length ? atual : parentProducts.slice(0, 10)));
 
     let cancelled = false;
-    setIsSearchingProducts(true);
+    setIsSearchingProducts(!vazio);
     const timer = window.setTimeout(() => {
-      // A lista mostra 10; pedir só 10 deixa a resposta do banco menor.
-      searchParents(searchTerm, 10)
+      // Recentes do vendedor + mais orçados primeiro. A lista mostra 10;
+      // pedir só 10 deixa a resposta do banco menor.
+      buscarProdutosParaOrcamento(searchTerm, 10)
         .then((rows) => {
           if (!cancelled) setFilteredProducts(rows.slice(0, 10));
         })
@@ -1207,13 +1205,13 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
         .finally(() => {
           if (!cancelled) setIsSearchingProducts(false);
         });
-    }, 250);
+    }, vazio ? 0 : 250);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [searchTerm, parentProducts, searchParents]);
+  }, [searchTerm, parentProducts]);
 
   useEffect(() => {
     if (item) {
@@ -1447,6 +1445,10 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                   {(searchTerm.trim() ? isSearchingProducts : isLoading) ? (
                     <div className="text-center py-8 text-gray-500">Carregando produtos...</div>
                   ) : filteredProducts.length > 0 ? (
+                    <>
+                    {!searchTerm.trim() && (
+                      <p className="mt-2 text-xs text-gray-500">Recentes e mais orçados</p>
+                    )}
                     <div className="border rounded-lg mt-2 max-h-64 overflow-auto">
                       {filteredProducts.map((p) => (
                         <button
@@ -1465,6 +1467,8 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                             <p className="font-medium text-sm truncate">
                               {p.nome}
                               {p.is_custom && <span className="ml-2 inline-block text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-normal align-middle">Personalizado</span>}
+                            {p.recente && <span className="ml-2 inline-block text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-normal align-middle">Recente</span>}
+                            {(p.vezes_orcado ?? 0) > 0 && <span className="ml-2 inline-block text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-normal align-middle">Orçado {p.vezes_orcado}×</span>}
                             </p>
                             <p className="text-xs text-gray-500">{p.codigo_amigavel || p.slug}</p>
                             <p className="text-xs text-primary">{formatCurrency(p.preco_custo ? getEffectiveUnitPrice(p.tabela_precos, p.preco_custo, 1) : 0)}</p>
@@ -1473,6 +1477,7 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                         </button>
                       ))}
                     </div>
+                    </>
                   ) : searchTerm ? (
                     <div className="text-center py-4 text-gray-500">Nenhum produto encontrado</div>
                   ) : null}
