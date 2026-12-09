@@ -40,7 +40,8 @@ function ProdutoCard({ parent, pvariants }: { parent: SistemaProduct; pvariants:
   const variantsToShow = loadedVariants.length ? loadedVariants : pvariants;
   const variantCount = Math.max(parent.variantes_count ? parent.variantes_count - 1 : 0, variantsToShow.length);
   const hasVariants = variantCount > 0;
-  const totalStock = parent.estoque_total ?? parent.estoque ?? 0;
+  // Estoque do próprio código (cor) do pai, como vem da XBZ -- cada variante mostra o seu.
+  const totalStock = parent.estoque ?? 0;
   const { isGestor } = useUserRole();
 
   const toggleExpanded = () => {
