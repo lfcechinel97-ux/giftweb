@@ -338,7 +338,7 @@ begin
 end;
 $$;
 
--- 4) Religação diária de segurança (05h40 Brasília) -------------------
+-- 4) Religação diária de segurança (05h40 Brasília; passou para 09h em 20261209120300) -------------------
 do $$
 begin
   perform cron.unschedule('religar-variantes-xbz-0540');
