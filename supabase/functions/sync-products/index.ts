@@ -233,8 +233,13 @@ function getImageUrls(p: any): string[] {
    não dá para aumentar por configuração do banco). A saída real é rodar
    vários lotes AO MESMO TEMPO (ver runWithConcurrency), não um por vez. */
 const CHUNK_SIZE = 25;
-// A API da XBZ demora (às vezes > 40s só para responder).
-const XBZ_TIMEOUT_MS = 120_000;
+/* A API da XBZ demora: ~1 min no navegador e, a partir da Supabase, mais de
+   2 min sem resposta (09/12). Por isso o download é uma etapa própria
+   (chamada separada, com o próprio limite de tempo da plataforma) que só
+   baixa a lista e guarda no Storage; a gravação roda numa segunda chamada. */
+const XBZ_TIMEOUT_MS = 300_000;
+const BUCKET_SYNC = "sync-xbz";
+const ARQUIVO_SYNC = "produtos.json";
 const UPSERT_CONCORRENCIA = 6;
 
 /** Roda `worker` sobre `items`, no máximo `limite` de cada vez em paralelo
@@ -387,10 +392,81 @@ serve(async (req) => {
   }
 
   let useMock = false;
+  let etapa: "baixar" | "processar" = "baixar";
   try {
     const body = await req.json();
     if (body && body.mock === true) useMock = true;
+    if (body && body.etapa === "processar") etapa = "processar";
   } catch (_) {}
+  // Só o próprio sistema (segredo do agendamento) dispara a etapa de gravação.
+  if (etapa === "processar" && !isCron) {
+    return new Response(JSON.stringify({ error: "Forbidden" }), {
+      status: 403,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  /* Etapa 1: baixa a lista da XBZ e guarda no Storage. */
+  const baixarXbz = async (): Promise<number> => {
+    console.log("[SYNC] Stage 1: Fetching from XBZ API...");
+    const apiUrl = Deno.env.get("XBZ_API_URL");
+    if (!apiUrl) throw new Error("XBZ_API_URL nao configurada");
+    const inicio = Date.now();
+    const segundos = () => Math.round((Date.now() - inicio) / 1000);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), XBZ_TIMEOUT_MS);
+    let texto: string;
+    try {
+      const apiResponse = await fetch(apiUrl, {
+        method: "GET",
+        // Cabeçalhos de navegador comum: no navegador a API responde.
+        headers: {
+          "Accept": "application/json, text/plain, */*",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+        },
+        signal: controller.signal,
+      });
+      console.log(`[SYNC] XBZ respondeu status ${apiResponse.status} em ${segundos()}s`);
+      texto = await apiResponse.text();
+      if (!apiResponse.ok) {
+        throw new Error("API retornou status " + apiResponse.status + ": " + texto.slice(0, 200));
+      }
+    } catch (fetchErr) {
+      const msg = (fetchErr as Error).message;
+      if (msg.startsWith("API retornou status")) throw fetchErr;
+      throw new Error(`Falha ao chamar API XBZ (após ${segundos()}s): ${msg}`);
+    } finally {
+      clearTimeout(timeout);
+    }
+    console.log(`[SYNC] XBZ: ${texto.length} bytes em ${segundos()}s`);
+    const data = JSON.parse(texto);
+    const lista = Array.isArray(data) ? data : (data.produtos ?? data.data ?? []);
+    if (!lista.length) throw new Error("API retornou lista vazia");
+    const { error: upErr } = await supabaseClient.storage
+      .from(BUCKET_SYNC)
+      .upload(ARQUIVO_SYNC, new Blob([JSON.stringify(lista)], { type: "application/json" }), { upsert: true });
+    if (upErr) throw new Error("Falha ao guardar a lista da XBZ no Storage: " + upErr.message);
+    console.log("[SYNC] Stage 1 OK - produtos:", lista.length, "em", segundos(), "s");
+    return lista.length;
+  };
+
+  const lerListaGuardada = async (): Promise<any[]> => {
+    const { data, error } = await supabaseClient.storage.from(BUCKET_SYNC).download(ARQUIVO_SYNC);
+    if (error || !data) throw new Error("Lista da XBZ não encontrada no Storage: " + (error?.message ?? ""));
+    const lista = JSON.parse(await data.text());
+    if (!Array.isArray(lista) || !lista.length) throw new Error("Lista da XBZ guardada está vazia");
+    return lista;
+  };
+
+  // Dispara a etapa 2 numa chamada nova (com o próprio limite de tempo).
+  const dispararProcessamento = async () => {
+    const resp = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/sync-products`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${cronSecret}` },
+      body: JSON.stringify({ etapa: "processar" }),
+    });
+    if (!resp.ok) throw new Error("Falha ao iniciar a gravação: status " + resp.status);
+  };
 
   /* A sincronização inteira roda em segundo plano (EdgeRuntime.waitUntil):
      a API da XBZ chega a levar mais de 40s só para começar a responder e,
@@ -399,35 +475,7 @@ serve(async (req) => {
      "The signal has been aborted" e o estoque ficou parado. O resultado
      (sucesso ou erro) fica em sync_log. */
   const rodar = async (): Promise<number> => {
-    let produtos: any[];
-    if (useMock) {
-      console.log("[SYNC] MOCK MODE - using fake data");
-      produtos = MOCK_PRODUCTS;
-    } else {
-      console.log("[SYNC] Stage 1: Fetching from XBZ API...");
-      const apiUrl = Deno.env.get("XBZ_API_URL");
-      if (!apiUrl) throw new Error("XBZ_API_URL nao configurada");
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), XBZ_TIMEOUT_MS);
-      let apiResponse: Response;
-      try {
-        apiResponse = await fetch(apiUrl, {
-          method: "GET",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-        });
-        clearTimeout(timeout);
-      } catch (fetchErr) {
-        clearTimeout(timeout);
-        throw new Error("Falha ao chamar API XBZ: " + (fetchErr as Error).message);
-      }
-      if (!apiResponse.ok) {
-        const txt = await apiResponse.text();
-        throw new Error("API retornou status " + apiResponse.status + ": " + txt.slice(0, 200));
-      }
-      const data = await apiResponse.json();
-      produtos = Array.isArray(data) ? data : (data.produtos ?? data.data ?? []);
-    }
+    const produtos: any[] = useMock ? MOCK_PRODUCTS : await lerListaGuardada();
     console.log("[SYNC] Stage 1 OK - produtos:", produtos.length);
     if (!produtos.length) throw new Error("API retornou lista vazia");
 
@@ -624,7 +672,13 @@ serve(async (req) => {
   };
 
   if (!useMock) {
-    const job = rodar().catch(registrarErro);
+    const job = (etapa === "processar"
+      ? rodar().then(() => undefined)
+      : baixarXbz().then(async () => {
+          if (cronSecret) await dispararProcessamento();
+          else await rodar(); // sem segredo configurado: grava nesta mesma chamada
+        })
+    ).catch(registrarErro);
     // deno-lint-ignore no-explicit-any
     const runtime = (globalThis as any).EdgeRuntime;
     if (runtime && typeof runtime.waitUntil === "function") runtime.waitUntil(job);
