@@ -19,11 +19,12 @@ function extractPrefixo(codigo: string): string {
 
 interface SearchResponse { rows: SistemaProduct[]; total_count: number; }
 
-async function fetchSystemProducts(term = "", limit = DEFAULT_PAGE_SIZE): Promise<SistemaProduct[]> {
+async function fetchSystemProducts(term = "", limit = DEFAULT_PAGE_SIZE, ordem?: "orcamento"): Promise<SistemaProduct[]> {
   const { data, error } = await supabase.rpc("sistema_search_products" as any, {
     p_search: term || null,
     p_page: 1,
     p_page_size: limit,
+    ...(ordem ? { p_ordem: ordem } : {}),
   });
   if (error) throw error;
   const result = data as SearchResponse | null;
@@ -36,11 +37,13 @@ async function fetchSystemProducts(term = "", limit = DEFAULT_PAGE_SIZE): Promis
 const SEARCH_TTL_MS = 5 * 60 * 1000;
 const searchCache = new Map<string, { at: number; promise: Promise<SistemaProduct[]> }>();
 
-function cachedSearch(term: string, limit: number): Promise<SistemaProduct[]> {
-  const key = `${term.trim().toLowerCase()}|${limit}`;
+function cachedSearch(term: string, limit: number, ordem?: "orcamento"): Promise<SistemaProduct[]> {
+  const key = `${term.trim().toLowerCase()}|${limit}|${ordem ?? ""}`;
   const hit = searchCache.get(key);
-  if (hit && Date.now() - hit.at < SEARCH_TTL_MS) return hit.promise;
-  const promise = fetchSystemProducts(term.trim(), limit);
+  // Recentes mudam a cada orçamento salvo: cache curto para a lista inicial.
+  const ttl = ordem && !term.trim() ? 30 * 1000 : SEARCH_TTL_MS;
+  if (hit && Date.now() - hit.at < ttl) return hit.promise;
+  const promise = fetchSystemProducts(term.trim(), limit, ordem);
   searchCache.set(key, { at: Date.now(), promise });
   promise.catch(() => searchCache.delete(key));
   if (searchCache.size > 200) searchCache.delete(searchCache.keys().next().value as string);
@@ -159,6 +162,14 @@ export function useSistemaProducts(): SistemaProductsResult {
 }
 
 // ─── Helpers standalone (para uso fora do hook) ──────────────────────────────
+
+/** Busca para "Adicionar item" do orçamento/pedido: sem termo traz os
+ *  produtos dos orçamentos recentes do vendedor e depois os mais orçados; com
+ *  termo, código exato primeiro e depois os mais orçados. Cada linha traz
+ *  `recente` e `vezes_orcado`. */
+export function buscarProdutosParaOrcamento(term: string, limit = 10): Promise<SistemaProduct[]> {
+  return cachedSearch(term, limit, "orcamento");
+}
 
 export async function searchProductsParents(term: string, limit = 60): Promise<SistemaProduct[]> {
   const { data, error } = await supabase.rpc("sistema_search_products" as any, {
