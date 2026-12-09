@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Package, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Package, Pencil, Search } from "lucide-react";
+import { useUserRole } from "@/hooks/useUserRole";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -39,7 +40,9 @@ function ProdutoCard({ parent, pvariants }: { parent: SistemaProduct; pvariants:
   const variantsToShow = loadedVariants.length ? loadedVariants : pvariants;
   const variantCount = Math.max(parent.variantes_count ? parent.variantes_count - 1 : 0, variantsToShow.length);
   const hasVariants = variantCount > 0;
-  const totalStock = parent.estoque_total ?? parent.estoque ?? 0;
+  // Estoque do próprio código (cor) do pai, como vem da XBZ -- cada variante mostra o seu.
+  const totalStock = parent.estoque ?? 0;
+  const { isGestor } = useUserRole();
 
   const toggleExpanded = () => {
     const next = !expanded;
@@ -63,7 +66,20 @@ function ProdutoCard({ parent, pvariants }: { parent: SistemaProduct; pvariants:
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-xs font-medium line-clamp-2">{parent.nome}</p>
-          <p className="text-[10px] text-muted-foreground font-mono mt-0.5">{parent.codigo_amigavel}</p>
+          <p className="text-[10px] text-muted-foreground font-mono mt-0.5 flex items-center gap-2">
+            {parent.codigo_amigavel}
+            {isGestor && (
+              <a
+                href={`/admin/produtos/${parent.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-0.5 font-sans text-primary hover:underline"
+                title="Editar nome, fotos e descrição (o SKU continua ligado à XBZ)"
+              >
+                <Pencil className="h-3 w-3" /> Editar
+              </a>
+            )}
+          </p>
           <div className="flex items-center gap-2 mt-1">
             {parent.categoria && <Badge variant="secondary" className="text-[9px] h-4 px-1">{parent.categoria}</Badge>}
             {!parent.has_image && <Badge variant="outline" className="text-[9px] h-4 px-1 text-amber-600 border-amber-400">Sem foto</Badge>}

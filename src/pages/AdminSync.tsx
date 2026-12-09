@@ -23,7 +23,7 @@ interface MockResult {
 export default function AdminSync() {
   const [loading, setLoading] = useState(false);
   const [mockLoading, setMockLoading] = useState(false);
-  const [result, setResult] = useState<{ success: boolean; total?: number; error?: string; mock?: boolean } | null>(null);
+  const [result, setResult] = useState<{ success: boolean; total?: number; error?: string; mock?: boolean; background?: boolean; message?: string } | null>(null);
   const [mockResults, setMockResults] = useState<MockResult[] | null>(null);
   const [logs, setLogs] = useState<SyncLog[]>([]);
   const [logsLoading, setLogsLoading] = useState(true);
@@ -52,7 +52,7 @@ export default function AdminSync() {
       if (error) {
         setResult({ success: false, error: error.message });
       } else {
-        setResult(data as { success: boolean; total?: number; error?: string });
+        setResult(data as { success: boolean; total?: number; error?: string; background?: boolean; message?: string });
       }
       await fetchLogs();
     } catch (err: any) {
@@ -139,7 +139,9 @@ export default function AdminSync() {
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="h-5 w-5" />
                     <span>
-                      {result.mock ? "Mock sync" : "Sync"} concluído com sucesso! {result.total} produtos sincronizados.
+                      {result.background
+                        ? (result.message ?? "Sincronização iniciada. Leva alguns minutos; acompanhe no histórico abaixo.")
+                        : <>{result.mock ? "Mock sync" : "Sync"} concluído com sucesso! {result.total} produtos sincronizados.</>}
                     </span>
                   </div>
                 ) : (

@@ -25,10 +25,10 @@ async function findFirst(patterns: string[], excludeIds: Set<string>): Promise<T
       .eq("has_image", true)
       .eq("is_variante", false)
       .neq("is_hidden", true)
-      .gt("estoque", 0)
+      .gt("estoque_total", 0)
       .ilike("nome", pattern)
       .not("image_urls", "is", null)
-      .order("estoque", { ascending: false })
+      .order("estoque_total", { ascending: false })
       .limit(10);
     if (error) continue;
     const rows = (data || []) as TopProduct[];
