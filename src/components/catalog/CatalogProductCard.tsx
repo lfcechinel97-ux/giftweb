@@ -2,7 +2,8 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Minus, Check, ShoppingBag } from "lucide-react";
 import { formatarBRL } from "@/utils/price";
-import { precoMinimo, precoUnitario, temPreco } from "@/utils/precoVenda";
+import { linhasDePreco, temPreco } from "@/utils/precoVenda";
+import { VOLUME_TIERS } from "@/utils/price";
 import { getCorHex, isLightColor } from "@/utils/colorHex";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQuotation } from "@/contexts/QuotationContext";
@@ -109,8 +110,10 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
 
   if (!image_url || image_url.includes("placehold.co")) return null;
 
-  const precoMin = temPreco(product) ? precoMinimo(product) : null;
-  const preco20 = temPreco(product) ? precoUnitario(product, 20) : null;
+  // As 3 primeiras faixas (20 / 50 / 100+ un.), igual ao card do site
+  const faixas = temPreco(product) ? linhasDePreco(product, VOLUME_TIERS).slice(0, 3) : [];
+  let faixaAtiva = 0;
+  faixas.forEach((f, i) => { if (f.qty <= qty) faixaAtiva = i; });
   const href = slug ? `/catalogo/produto/${slug}` : `/catalogo/produto/${codigo_amigavel}`;
 
   const hasVariants = variantes && variantes.length > 0;
@@ -207,15 +210,32 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
         )}
 
         {/* Price */}
-        {precoMin != null && (
-          <span className="text-green-cta font-bold text-sm">
-            A partir de {formatarBRL(precoMin)}
-          </span>
-        )}
-        {preco20 != null && (
-          <span className="text-muted-foreground text-[11px]">
-            20 un: {formatarBRL(preco20)} / un
-          </span>
+        {faixas.length > 0 && (
+          <div className="grid grid-cols-3 gap-1 mt-1">
+            {faixas.map((f, i) => {
+              const ultima = i === faixas.length - 1;
+              const ativa = i === faixaAtiva;
+              return (
+                <button
+                  key={f.qty}
+                  type="button"
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); setQty(f.qty); }}
+                  className={`rounded-md border px-0.5 py-1 text-center leading-tight transition-colors ${
+                    ativa
+                      ? "border-foreground bg-card ring-1 ring-foreground"
+                      : ultima
+                        ? "border-green-cta/40 bg-green-cta/10 hover:border-green-cta"
+                        : "border-border bg-secondary hover:border-muted-foreground"
+                  }`}
+                >
+                  <span className="block text-[9px] md:text-[10px] text-muted-foreground whitespace-nowrap">{f.qty}{ultima ? "+" : ""} un.</span>
+                  <span className={`block text-[11px] md:text-xs font-bold whitespace-nowrap ${ultima ? "text-green-cta" : "text-foreground"}`}>
+                    {formatarBRL(f.unit)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         )}
 
         {/* Quantity selector + Add button */}
