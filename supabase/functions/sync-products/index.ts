@@ -493,11 +493,21 @@ serve(async (req) => {
         ativo: true,
         busca: getBusca(p),
         ultima_sync: agora,
-        is_variante: isVariante.has(chave),
-        produto_pai: null,
+        /* is_variante e produto_pai NÃO vão no upsert: mandar produto_pai:null
+           desligava todas as variantes do pai a cada sincronização e o pai
+           ficava só com o próprio estoque (ex.: 01320 aparecia com estoque 0
+           e "fora de estoque" no site) até o Stage 4 religar -- e o Stage 4
+           roda em segundo plano e nem sempre termina. Linha nova entra como
+           is_variante=false (default) e o Stage 4 a liga ao pai. */
         codigo_prefixo: getCodigoPrefixo(codigoAmigavel, nome),
       };
     });
+    /* Grupos (pai + variantes) em sequência: com os lotes em paralelo, cada
+       pai fica no máximo na fronteira de dois lotes vizinhos -- o gatilho que
+       soma o estoque das variantes no pai não entra em impasse entre lotes. */
+    registros.sort((a, b) =>
+      (a.codigo_prefixo ?? "").localeCompare(b.codigo_prefixo ?? "") ||
+      a.codigo_amigavel.localeCompare(b.codigo_amigavel));
     console.log("[SYNC] Stage 3 OK -", registros.length, "registros");
 
     console.log("[SYNC] Stage 3b: Removing old records...");
@@ -508,41 +518,78 @@ serve(async (req) => {
       console.log("[SYNC] Stage 3b OK - deleted", antigosParaDeletar.length, "old records");
     }
 
-    console.log("[SYNC] Stage 3c: Upserting (preserving manual price overrides)...");
-    // Fetch existing manual-price overrides so we don't overwrite them
-    const codigosManual = new Set<string>();
-    {
-      let off = 0;
+    console.log("[SYNC] Stage 3c: Upserting (preserving manual overrides)...");
+    /* Edições feitas à mão no painel (preço de custo, nome, descrição,
+       categoria, fotos) não são sobrescritas: esses campos saem do payload.
+       O produto continua ligado à XBZ pelo codigo_amigavel (estoque etc.). */
+    const CAMPOS_MANUAIS: Record<string, string[]> = {
+      nome: ["nome"],
+      descricao: ["descricao"],
+      categoria: ["categoria"],
+      imagens: ["image_url", "image_urls", "has_image"],
+    };
+    const overrides = new Map<string, { preco: boolean; campos: string[]; nome: string | null }>();
+    // deno-lint-ignore no-explicit-any
+    const lerTodos = async (colunas: string, filtrar: (q: any) => any): Promise<any[]> => {
+      const out: any[] = [];
       const bs = 1000;
-      while (true) {
-        const { data: batch } = await supabaseClient
-          .from("products_cache")
-          .select("codigo_amigavel")
-          .eq("preco_custo_manual", true)
-          .range(off, off + bs - 1);
+      for (let off = 0; ; off += bs) {
+        const { data: batch, error } = await filtrar(
+          supabaseClient.from("products_cache").select(colunas),
+        ).order("codigo_amigavel").range(off, off + bs - 1);
+        if (error) throw error;
         if (!batch || batch.length === 0) break;
-        for (const r of batch) codigosManual.add(r.codigo_amigavel);
+        out.push(...batch);
         if (batch.length < bs) break;
-        off += bs;
       }
+      return out;
+    };
+    for (const r of await lerTodos("codigo_amigavel", (q) => q.eq("preco_custo_manual", true))) {
+      overrides.set(r.codigo_amigavel, { preco: true, campos: [], nome: null });
+    }
+    try {
+      const comCampos = await lerTodos("codigo_amigavel, campos_manuais, nome", (q) => q.not("campos_manuais", "eq", "{}"));
+      for (const r of comCampos) {
+        const atual = overrides.get(r.codigo_amigavel) ?? { preco: false, campos: [], nome: null };
+        atual.campos = Array.isArray(r.campos_manuais) ? r.campos_manuais : [];
+        atual.nome = r.nome ?? null;
+        overrides.set(r.codigo_amigavel, atual);
+      }
+    } catch (e) {
+      // Coluna campos_manuais ainda não criada: segue só com o preço manual.
+      console.error("[SYNC] campos_manuais indisponível:", (e as { message?: string }).message);
     }
 
-    const lotes: any[][] = [];
-    for (let i = 0; i < registros.length; i += CHUNK_SIZE) {
-      lotes.push(registros.slice(i, i + CHUNK_SIZE).map((r) => {
-        if (codigosManual.has(r.codigo_amigavel)) {
-          // Keep admin-edited preco_custo
-          const { preco_custo: _ignored, ...rest } = r;
-          return rest;
-        }
-        return r;
-      }));
+    /* Linhas com campos retirados vão em lotes próprios, agrupadas pelo
+       mesmo conjunto de colunas: num upsert em lote o supabase-js manda a
+       união das colunas e a coluna que falta num objeto seria gravada NULL. */
+    const normais: any[] = [];
+    const especiais = new Map<string, any[]>();
+    for (const r of registros) {
+      const ov = overrides.get(r.codigo_amigavel);
+      if (!ov) { normais.push(r); continue; }
+      const linha: Record<string, unknown> = { ...r };
+      if (ov.preco) delete linha.preco_custo;
+      for (const campo of ov.campos) for (const col of CAMPOS_MANUAIS[campo] ?? []) delete linha[col];
+      // Nome editado continua achável pela busca do site.
+      if (ov.campos.includes("nome") && ov.nome) linha.busca = `${r.busca} ${ov.nome.toLowerCase()}`;
+      const assinatura = Object.keys(linha).sort().join(",");
+      if (!especiais.has(assinatura)) especiais.set(assinatura, []);
+      especiais.get(assinatura)!.push(linha);
     }
-    await runWithConcurrency(lotes, UPSERT_CONCORRENCIA, async (chunk) => {
+
+    const fatiar = (linhas: any[]) =>
+      Array.from({ length: Math.ceil(linhas.length / CHUNK_SIZE) }, (_, i) => linhas.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE));
+    const upsertLote = async (chunk: any[]) => {
       const { error } = await supabaseClient.from("products_cache").upsert(chunk, { onConflict: "codigo_amigavel" });
       if (error) throw new Error("Upsert falhou: " + JSON.stringify(error));
-    });
-    console.log("[SYNC] Stage 3c OK - manual overrides preserved:", codigosManual.size);
+    };
+    await runWithConcurrency(fatiar(normais), UPSERT_CONCORRENCIA, upsertLote);
+    // Poucas linhas: um lote por vez (sem disputa de trava com outros lotes).
+    for (const linhas of especiais.values()) {
+      for (const chunk of fatiar(linhas)) await upsertLote(chunk);
+    }
+    console.log("[SYNC] Stage 3c OK - manual overrides preserved:", overrides.size);
 
     // Mark products not seen in this sync as inactive (estoque real depende
     // disso -- fica na parte que espera terminar antes de responder).

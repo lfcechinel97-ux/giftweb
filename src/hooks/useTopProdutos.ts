@@ -10,9 +10,9 @@ async function fetchTopProdutos(limit = 3): Promise<TopProduct[]> {
     .eq("has_image", true)
     .eq("is_variante", false)
     .neq("is_hidden", true)
-    .gt("estoque", 0)
+    .gt("estoque_total", 0)
     .not("image_urls", "is", null)
-    .order("estoque", { ascending: false })
+    .order("estoque_total", { ascending: false })
     .limit(limit * 4);
 
   if (error) throw error;

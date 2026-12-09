@@ -217,7 +217,7 @@ export default function AdminProductEdit() {
       if (!codigoPrefixo) return [];
       const { data } = await supabase
         .from('products_cache')
-        .select('id, slug, cor, image_url, image_urls, codigo_amigavel, estoque')
+        .select('id, slug, cor, image_url, image_urls, codigo_amigavel, estoque, campos_manuais')
         .eq('codigo_prefixo', codigoPrefixo)
         .eq('ativo', true)
         .neq('id', product?.id ?? ''); // exclude the product being edited (it's the parent)
@@ -279,6 +279,8 @@ export default function AdminProductEdit() {
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const imageMainRef = useRef<string | null>(null);
   const imageUrlsRef = useRef<string[]>([]);
+  // Fotos como estavam ao abrir: só marca "imagens" como manual se mudarem.
+  const initialImgsRef = useRef<string[]>([]);
 
   // Selected variant for editing its images
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
@@ -308,6 +310,7 @@ export default function AdminProductEdit() {
       setImageUrls(finalImgs);
       imageMainRef.current = product.image_url ?? null;
       imageUrlsRef.current = finalImgs;
+      initialImgsRef.current = finalImgs;
 
       // Preço de custo (manual ou da API)
       const pManual = (product as any).preco_custo_manual === true;
@@ -376,13 +379,17 @@ export default function AdminProductEdit() {
     if (!selectedVariantId) return;
     setSavingVariant(true);
     const newMain = variantImages[0] ?? null;
+    const variante = (variantRows as any[] | undefined)?.find((v) => v.id === selectedVariantId);
+    const manuaisVariante = Array.from(new Set<string>([...((variante?.campos_manuais) ?? []), 'imagens']));
     const { error } = await supabase
       .from('products_cache')
       .update({
         image_url: newMain,
         image_urls: variantImages,
         has_image: !!newMain,
-      })
+        // A sincronização com a XBZ não sobrescreve mais as fotos desta variante.
+        campos_manuais: manuaisVariante,
+      } as any)
       .eq('id', selectedVariantId);
     setSavingVariant(false);
     if (error) {
@@ -405,6 +412,15 @@ export default function AdminProductEdit() {
       if (!isNaN(c) && c >= 0) costToSave = c;
     }
 
+    // Campos editados à mão: a sincronização com a XBZ deixa de sobrescrevê-los
+    // (o produto continua ligado à XBZ pelo SKU -- estoque e custo seguem vindo de lá).
+    const manuais = new Set<string>(((product as any)?.campos_manuais as string[] | null) ?? []);
+    if (form.nome !== (product?.nome ?? '')) manuais.add('nome');
+    if (form.descricao !== (product?.descricao ?? '')) manuais.add('descricao');
+    if (form.categoria !== (product?.categoria ?? '')) manuais.add('categoria');
+    if (JSON.stringify(currentImgs) !== JSON.stringify(initialImgsRef.current)
+        || (currentMain ?? null) !== (product?.image_url ?? null)) manuais.add('imagens');
+
     // 1) Update product fields (visibility goes through the RPC below)
     const updatePayload: Record<string, unknown> = {
       nome: form.nome,
@@ -417,6 +433,7 @@ export default function AdminProductEdit() {
       featured_position: form.is_featured ? form.featured_position : null,
       tabela_precos: tabelaPrecos ?? null,
       preco_custo_manual: precoCustoManual,
+      campos_manuais: Array.from(manuais),
     };
     if (costToSave !== null) updatePayload.preco_custo = costToSave;
 
@@ -483,6 +500,21 @@ export default function AdminProductEdit() {
       queryClient.invalidateQueries({ queryKey: ['catalog'] });
       queryClient.invalidateQueries({ queryKey: ['search'] });
       queryClient.invalidateQueries({ queryKey: ['category'] });
+    }
+  };
+
+  const camposManuais: string[] = ((product as any)?.campos_manuais as string[] | null) ?? [];
+  const ROTULO_CAMPO: Record<string, string> = { nome: 'nome', descricao: 'descrição', categoria: 'categoria', imagens: 'fotos' };
+
+  const handleRestaurarXbz = async () => {
+    if (!id) return;
+    if (!window.confirm('Voltar a usar nome, descrição, categoria e fotos da XBZ? As edições manuais serão substituídas na próxima sincronização.')) return;
+    const { error } = await supabase.from('products_cache').update({ campos_manuais: [] } as any).eq('id', id);
+    if (error) {
+      toast({ title: 'Erro', description: error.message, variant: 'destructive' });
+    } else {
+      toast({ title: 'Pronto', description: 'Na próxima sincronização os dados da XBZ voltam a ser usados.' });
+      queryClient.invalidateQueries({ queryKey: ['admin-product', id] });
     }
   };
 
@@ -651,6 +683,18 @@ export default function AdminProductEdit() {
         <div className="space-y-6">
           <div className="rounded-xl border bg-background p-6 space-y-5">
             <h3 className="text-base font-semibold text-foreground">Editar Produto</h3>
+            <p className="text-xs text-muted-foreground -mt-3">
+              O que você editar aqui não é sobrescrito pela sincronização da XBZ. O produto continua
+              ligado à XBZ pelo código ({product?.codigo_amigavel}) — estoque e preço de custo seguem vindo de lá.
+            </p>
+            {camposManuais.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <span>Editado manualmente: {camposManuais.map((c) => ROTULO_CAMPO[c] ?? c).join(', ')}</span>
+                <button type="button" onClick={handleRestaurarXbz} className="ml-auto underline hover:no-underline">
+                  Voltar a usar os dados da XBZ
+                </button>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="nome">Nome exibido no site</Label>

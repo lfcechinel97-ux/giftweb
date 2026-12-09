@@ -91,7 +91,8 @@ async function fetchProdutos() {
         .eq("ativo", true)
         .eq("has_image", true)
         .eq("is_variante", false)
-        .neq("is_hidden", true);
+        .neq("is_hidden", true)
+        .gt("estoque_total", 0);
       if (error) throw error;
       return data ?? [];
     })

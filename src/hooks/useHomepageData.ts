@@ -30,8 +30,8 @@ async function fetchFeaturedProducts(): Promise<ProductCache[]> {
       .eq("ativo", true)
       .eq("has_image", true)
       .neq("is_hidden", true)
-      .gt("estoque", 0)
-      .order("estoque", { ascending: false })
+      .gt("estoque_total", 0)
+      .order("estoque_total", { ascending: false })
       .limit(1)
       .maybeSingle()
     )
@@ -54,7 +54,7 @@ async function fetchHomepageData() {
       .eq("has_image", true)
       .eq("is_variante", false)
       .neq("is_hidden", true)
-      .gt("estoque", 0)
+      .gt("estoque_total", 0)
       .order("updated_at", { ascending: false })
       .range(randomOffset, randomOffset + 7),
 
@@ -65,7 +65,7 @@ async function fetchHomepageData() {
       .eq("has_image", true)
       .eq("is_variante", false)
       .neq("is_hidden", true)
-      .gt("estoque", 0),
+      .gt("estoque_total", 0),
 
     supabase
       .from("products_cache")
@@ -74,7 +74,7 @@ async function fetchHomepageData() {
       .eq("has_image", true)
       .eq("is_variante", false)
       .neq("is_hidden", true)
-      .gt("estoque", 0)
+      .gt("estoque_total", 0)
       .or("nome.ilike.%SQUEEZE%,descricao.ilike.%SQUEEZE%"),
   ]);
 

@@ -937,6 +937,7 @@ export type Database = {
           altura: number | null
           ativo: boolean | null
           busca: string | null
+          campos_manuais: string[]
           categoria: string | null
           categoria_manual: string | null
           codigo_amigavel: string
@@ -978,6 +979,7 @@ export type Database = {
           altura?: number | null
           ativo?: boolean | null
           busca?: string | null
+          campos_manuais?: string[]
           categoria?: string | null
           categoria_manual?: string | null
           codigo_amigavel: string
@@ -1018,6 +1020,7 @@ export type Database = {
           altura?: number | null
           ativo?: boolean | null
           busca?: string | null
+          campos_manuais?: string[]
           categoria?: string | null
           categoria_manual?: string | null
           codigo_amigavel?: string
