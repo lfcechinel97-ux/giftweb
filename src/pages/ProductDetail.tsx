@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from "react";
+import { registrarAcessoProduto } from "@/lib/acessoProduto";
 import { useParams, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,6 +38,8 @@ const ProductDetail = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const [product, setProduct] = useState<Product | null>(null);
+  const prefixoAcesso = product ? (product.codigo_prefixo || product.codigo_amigavel.split("-")[0]) : null;
+  useEffect(() => { registrarAcessoProduto(prefixoAcesso); }, [prefixoAcesso]);
   const [currentVariantData, setCurrentVariantData] = useState<Product | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<VariantInfo | null>(null);
   const [related, setRelated] = useState<Product[]>([]);

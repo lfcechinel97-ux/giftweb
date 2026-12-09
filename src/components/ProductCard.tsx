@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatarBRL } from "@/utils/price";
-import { linhasDePreco, precoMinimo, precoUnitario, temPreco } from "@/utils/precoVenda";
+import { linhasDePreco, precoUnitario, temPreco } from "@/utils/precoVenda";
 import { VOLUME_TIERS } from "@/utils/price";
 import { useQuotation } from "@/contexts/QuotationContext";
 import { toast } from "sonner";
@@ -136,7 +136,6 @@ const ProductCard = ({ nome, slug, image_url, image_urls, cor, preco_base, preco
   if (!image_url || image_url.includes("placehold.co")) return null;
 
   const preco = { preco_base, preco_faixas };
-  const precoMin = temPreco(preco) ? precoMinimo(preco) : null;
   // As 3 primeiras faixas da tabela, para comparar o preço já na listagem
   const faixas = temPreco(preco) ? linhasDePreco(preco, VOLUME_TIERS).slice(0, 3) : [];
   let faixaAtiva = 0;
@@ -271,12 +270,6 @@ const ProductCard = ({ nome, slug, image_url, image_urls, cor, preco_base, preco
               )}
             </div>
           </TooltipProvider>
-        )}
-
-        {precoMin != null && (
-          <span className="text-green-cta font-bold text-sm">
-            A partir de {formatarBRL(precoMin)}
-          </span>
         )}
 
         {faixas.length > 0 && (

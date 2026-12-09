@@ -16,7 +16,12 @@ const STATUS_FILTERS = [
   { value: 'active', label: 'Ativos' },
   { value: 'hidden', label: 'Ocultos' },
   { value: 'featured', label: 'Destaques' },
+  { value: 'com_estoque', label: 'Com estoque' },
+  { value: 'sem_estoque', label: 'Sem estoque' },
 ];
+
+type VarianteResumo = { codigo_amigavel: string; cor: string | null; estoque: number | null };
+const MAX_VARIANTES_VISIVEIS = 12;
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
 
@@ -29,6 +34,8 @@ type ProductRow = {
   categoria: string | null;
   preco_custo: number | null;
   estoque: number | null;
+  estoque_total?: number | null;
+  variantes?: VarianteResumo[] | null;
   is_featured: boolean | null;
   is_hidden: boolean | null;
   variantes_count: number | null;
@@ -93,6 +100,15 @@ export default function AdminProducts() {
   const totalCount = data?.count ?? 0;
   const totalPages = Math.ceil(totalCount / pageSize);
 
+  // Só o que o site mostra: a lista do admin fica como está (sem recarregar
+  // nem voltar para o topo), para ocultar vários seguidos.
+  const invalidatePublic = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['homepage-data'] });
+    queryClient.invalidateQueries({ queryKey: ['catalog'] });
+    queryClient.invalidateQueries({ queryKey: ['search'] });
+    queryClient.invalidateQueries({ queryKey: ['category'] });
+  }, [queryClient]);
+
   const invalidateAll = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['admin-products'] });
     queryClient.invalidateQueries({ queryKey: ['homepage-data'] });
@@ -102,10 +118,11 @@ export default function AdminProducts() {
   }, [queryClient]);
 
   // Optimistic toggle for individual hide/feature
-  const optimisticPatch = (id: string, patch: Partial<ProductRow>) => {
+  const optimisticPatch = (id: string | Set<string>, patch: Partial<ProductRow>) => {
+    const alvo = (pid: string) => (typeof id === 'string' ? pid === id : id.has(pid));
     queryClient.setQueryData(queryKey, (old: any) => {
       if (!old) return old;
-      return { ...old, data: old.data.map((p: ProductRow) => p.id === id ? { ...p, ...patch } : p) };
+      return { ...old, data: old.data.map((p: ProductRow) => alvo(p.id) ? { ...p, ...patch } : p) };
     });
   };
 
@@ -125,26 +142,26 @@ export default function AdminProducts() {
     });
     if (error) { toast({ title: 'Erro', description: error.message, variant: 'destructive' }); invalidateAll(); return; }
     toast({ title: next ? 'Produto e variantes ocultados' : 'Produto e variantes visíveis' });
-    invalidateAll();
+    invalidatePublic();
   };
 
   const bulkToggleHidden = async (hidden: boolean) => {
     if (selectedIds.size === 0) return;
     setBulkLoading(true);
     const ids = [...selectedIds];
+    optimisticPatch(new Set(ids), { is_hidden: hidden });
     let firstError: string | null = null;
-    for (const id of ids) {
-      const { error } = await supabase.rpc('admin_set_product_visibility' as any, {
-        p_product_id: id,
-        p_hidden: hidden,
-      });
-      if (error && !firstError) firstError = error.message;
+    // 5 por vez: rápido sem sobrecarregar o banco.
+    for (let i = 0; i < ids.length; i += 5) {
+      const results = await Promise.all(ids.slice(i, i + 5).map((id) =>
+        supabase.rpc('admin_set_product_visibility' as any, { p_product_id: id, p_hidden: hidden })));
+      for (const { error } of results) if (error && !firstError) firstError = error.message;
     }
     setBulkLoading(false);
     if (firstError) { toast({ title: 'Erro', description: firstError, variant: 'destructive' }); invalidateAll(); return; }
     toast({ title: hidden ? `${ids.length} produtos ocultados (com variantes)` : `${ids.length} produtos exibidos (com variantes)` });
     setSelectedIds(new Set());
-    invalidateAll();
+    invalidatePublic();
   };
 
   const allSelectedOnPage = products.length > 0 && products.every(p => selectedIds.has(p.id));
@@ -275,6 +292,30 @@ export default function AdminProducts() {
                       <Badge variant="outline" className="text-[11px] px-2 py-0">{p.variantes_count} variantes</Badge>
                     )}
                   </div>
+                  {Array.isArray(p.variantes) && p.variantes.length > 0 && (
+                    <div className="flex gap-1 mt-1.5 flex-wrap" title="Estoque de cada variação (XBZ)">
+                      {[{ codigo_amigavel: p.codigo_amigavel, cor: null, estoque: p.estoque }, ...p.variantes]
+                        .slice(0, MAX_VARIANTES_VISIVEIS)
+                        .map((v) => {
+                          const qtd = v.estoque ?? 0;
+                          const sufixo = v.codigo_amigavel.includes('-') ? v.codigo_amigavel.slice(v.codigo_amigavel.indexOf('-') + 1) : v.codigo_amigavel;
+                          return (
+                            <span
+                              key={v.codigo_amigavel}
+                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0 text-[10px] ${
+                                qtd > 0 ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-700'
+                              }`}
+                            >
+                              <span className="font-mono">{v.cor || sufixo}</span>
+                              <b>{qtd}</b>
+                            </span>
+                          );
+                        })}
+                      {p.variantes.length + 1 > MAX_VARIANTES_VISIVEIS && (
+                        <span className="text-[10px] text-muted-foreground">+{p.variantes.length + 1 - MAX_VARIANTES_VISIVEIS}</span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Category */}
@@ -288,8 +329,12 @@ export default function AdminProducts() {
                 </span>
 
                 {/* Stock */}
-                <span className={`text-sm md:text-right font-medium ${(p.estoque ?? 0) > 0 ? 'text-green-600' : 'text-red-500'}`}>
-                  {p.estoque ?? 0}
+                <span className={`text-sm md:text-right font-medium ${(p.estoque_total ?? p.estoque ?? 0) > 0 ? 'text-green-600' : 'text-red-500'}`}
+                  title={Array.isArray(p.variantes) && p.variantes.length > 0 ? 'Soma de todas as cores' : undefined}>
+                  {p.estoque_total ?? p.estoque ?? 0}
+                  {Array.isArray(p.variantes) && p.variantes.length > 0 && (
+                    <span className="block text-[10px] font-normal text-muted-foreground">todas as cores</span>
+                  )}
                 </span>
 
                 {/* Actions */}
@@ -336,14 +381,26 @@ export default function AdminProducts() {
       </div>
 
       {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">Página {page + 1} de {totalPages}</p>
+      {totalCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-muted-foreground">Página {page + 1} de {Math.max(totalPages, 1)}</p>
+            <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); window.scrollTo({ top: 0 }); }}>
+              <SelectTrigger className="w-[120px] h-8">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PAGE_SIZE_OPTIONS.map(n => (
+                  <SelectItem key={n} value={String(n)}>{n} / página</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            <Button size="sm" variant="outline" disabled={page === 0} onClick={() => { setPage(page - 1); window.scrollTo({ top: 0 }); }}>
               <ChevronLeft className="h-4 w-4 mr-1" /> Anterior
             </Button>
-            <Button size="sm" variant="outline" disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)}>
+            <Button size="sm" variant="outline" disabled={page >= totalPages - 1} onClick={() => { setPage(page + 1); window.scrollTo({ top: 0 }); }}>
               Próxima <ChevronRight className="h-4 w-4 ml-1" />
             </Button>
           </div>
