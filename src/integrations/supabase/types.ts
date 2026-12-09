@@ -4355,6 +4355,10 @@ export type Database = {
         Returns: undefined
       }
       calc_display_price: { Args: { p_preco_custo: number }; Returns: number }
+      disparar_sync_xbz: {
+        Args: { p_so_se_falhou?: boolean }
+        Returns: undefined
+      }
       get_catalog_filter_colors: {
         Args: Record<PropertyKey, never>
         Returns: string[]
