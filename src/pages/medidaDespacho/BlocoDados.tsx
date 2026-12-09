@@ -32,7 +32,10 @@ export default function BlocoDados({ produtos, ultimaSync, master }: Props) {
     try {
       const { data, error } = await supabase.functions.invoke("sync-products");
       if (error) throw error;
-      setMsgSync(`Sincronizado: ${(data as { total?: number })?.total ?? "?"} SKUs.`);
+      const r = data as { total?: number; background?: boolean } | null;
+      setMsgSync(r?.background
+        ? "Sincronização iniciada — leva alguns minutos. Recarregue a página depois."
+        : `Sincronizado: ${r?.total ?? "?"} SKUs.`);
       await qc.invalidateQueries({ queryKey: ["medidadespacho"] });
     } catch (e) {
       setMsgSync(`Falhou: ${(e as Error).message}`);

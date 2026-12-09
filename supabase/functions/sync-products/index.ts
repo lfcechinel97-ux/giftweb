@@ -233,6 +233,8 @@ function getImageUrls(p: any): string[] {
    não dá para aumentar por configuração do banco). A saída real é rodar
    vários lotes AO MESMO TEMPO (ver runWithConcurrency), não um por vez. */
 const CHUNK_SIZE = 25;
+// A API da XBZ demora (às vezes > 40s só para responder).
+const XBZ_TIMEOUT_MS = 120_000;
 const UPSERT_CONCORRENCIA = 6;
 
 /** Roda `worker` sobre `items`, no máximo `limite` de cada vez em paralelo
@@ -390,7 +392,13 @@ serve(async (req) => {
     if (body && body.mock === true) useMock = true;
   } catch (_) {}
 
-  try {
+  /* A sincronização inteira roda em segundo plano (EdgeRuntime.waitUntil):
+     a API da XBZ chega a levar mais de 40s só para começar a responder e,
+     somada aos ~160s de gravação, passava do tempo que a Supabase espera a
+     resposta de uma chamada. Desde 30/11 todas as rodadas falhavam com
+     "The signal has been aborted" e o estoque ficou parado. O resultado
+     (sucesso ou erro) fica em sync_log. */
+  const rodar = async (): Promise<number> => {
     let produtos: any[];
     if (useMock) {
       console.log("[SYNC] MOCK MODE - using fake data");
@@ -400,7 +408,7 @@ serve(async (req) => {
       const apiUrl = Deno.env.get("XBZ_API_URL");
       if (!apiUrl) throw new Error("XBZ_API_URL nao configurada");
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 40000);
+      const timeout = setTimeout(() => controller.abort(), XBZ_TIMEOUT_MS);
       let apiResponse: Response;
       try {
         apiResponse = await fetch(apiUrl, {
@@ -601,32 +609,39 @@ serve(async (req) => {
       .insert({ total_products: registros.length, status: useMock ? "success-mock" : "success" });
     console.log("[SYNC] DONE (estoque/preço) - total:", registros.length);
 
-    /* Estágios 4 e 5 (vínculo pai/variante e categorias em destaque) não
-       mudam estoque nem preço -- são cosméticos para o catálogo público.
-       Rodar isso ANTES de responder foi o que estourava o limite de 150s
-       da edge function quando o catálogo é grande. Dispara em segundo
-       plano (EdgeRuntime.waitUntil mantém a function viva depois da
-       resposta) e devolve a resposta assim que o que importa (estoque)
-       já está gravado. */
-    const posProcessamento = executarPosProcessamento(supabaseClient);
-    // deno-lint-ignore no-explicit-any
-    const runtime = (globalThis as any).EdgeRuntime;
-    if (runtime && typeof runtime.waitUntil === "function") {
-      runtime.waitUntil(posProcessamento);
-    } else {
-      posProcessamento.catch((e) => console.error("[SYNC-BG] falhou fora do EdgeRuntime:", (e as Error).message));
-    }
+    // Já estamos em segundo plano: vínculo pai/variante e categorias em seguida.
+    await executarPosProcessamento(supabaseClient);
+    return registros.length;
+  };
 
-    return new Response(JSON.stringify({ success: true, total: registros.length, mock: useMock }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  } catch (err) {
+  const registrarErro = async (err: unknown) => {
     console.error("[SYNC] FATAL:", err);
     try {
-      await createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "")
+      await supabaseClient
         .from("sync_log")
         .insert({ total_products: 0, status: "error", erro: (err as Error).message });
     } catch (_) {}
+  };
+
+  if (!useMock) {
+    const job = rodar().catch(registrarErro);
+    // deno-lint-ignore no-explicit-any
+    const runtime = (globalThis as any).EdgeRuntime;
+    if (runtime && typeof runtime.waitUntil === "function") runtime.waitUntil(job);
+    return new Response(JSON.stringify({
+      success: true,
+      background: true,
+      message: "Sincronização iniciada. Leva alguns minutos; o resultado aparece no histórico (sync_log).",
+    }), { status: 202, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+
+  try {
+    const total = await rodar();
+    return new Response(JSON.stringify({ success: true, total, mock: useMock }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    await registrarErro(err);
     return new Response(JSON.stringify({ success: false, error: (err as Error).message }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
