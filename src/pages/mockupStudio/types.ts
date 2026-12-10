@@ -23,6 +23,8 @@ export interface ProdutoMockup {
   nome: string;
   codigoAmigavel: string;
   visoes: VisaoProduto[];
+  /** Categoria do site (usada pelo simulador do /mockup2 pra sugerir material). */
+  categoria?: string | null;
 }
 
 /** Posição/tamanho/ângulo da logo sobre o produto, em % das dimensões da

@@ -41,7 +41,7 @@ export default function MockupStudio2() {
         <PersonalizarLogoDialog
           open
           onOpenChange={(v) => { if (!v) setProduto(null); }}
-          produto={{ nome: produto.nome }}
+          produto={{ nome: produto.nome, categoria: produto.categoria }}
           fotos={produto.visoes.map((v) => v.fotoUrl)}
         />
       )}

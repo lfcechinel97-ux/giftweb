@@ -10,32 +10,23 @@ export interface Acabamento {
   mescla: GlobalCompositeOperation;
 }
 
-/**
- * Como o laser fica em cada material. `fundoClaro` = a região da foto sob a
- * logo é clara (aí metal sem pintura/plástico claro escurecem em vez de
- * clarear).
- */
-function laser(material: Material, fundoClaro: boolean): { cores: string[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean } {
+/** Laser no metal: tira a tinta e mostra o inox -- prata brilhante com
+ * reflexo diagonal, como aço escovado. Em produto claro o inox aparece mais
+ * escuro que a pintura, então o tom desce um pouco pra continuar legível. */
+const INOX_EM_ESCURO = ["#C9CED3", "#FFFFFF", "#DDE1E5", "#F7F8F9", "#B9BFC5", "#EEF0F2"];
+const INOX_EM_CLARO = ["#8D949B", "#D4D8DC", "#9EA5AC", "#C3C8CD", "#868D94"];
+
+function laser(material: Material, fundoClaro: boolean): { cores: string[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean; escovado: boolean } {
   switch (material) {
     case "madeira":
-    case "papel":
-      return { cores: ["#4A2C17", "#5C3A1E"], opacidade: 0.85, mescla: "multiply", queimado: true };
-    case "couro":
-      return { cores: ["#2E1C10", "#3B2416"], opacidade: 0.7, mescla: "multiply", queimado: true };
-    case "vidro":
-      return fundoClaro
-        ? { cores: ["#9AA3AD", "#B4BCC4"], opacidade: 0.55, mescla: "multiply", queimado: false }
-        : { cores: ["#F4F6F8", "#DDE2E6"], opacidade: 0.55, mescla: "source-over", queimado: false };
+      return { cores: ["#4A2C17", "#5C3A1E"], opacidade: 0.85, mescla: "multiply", queimado: true, escovado: false };
     case "metal":
-      // Pintado (escuro/colorido): tira a tinta e aparece o inox prateado.
-      // Inox cru/claro: a marca fica escura (oxidação).
-      return fundoClaro
-        ? { cores: ["#3A3A3A", "#555555"], opacidade: 0.8, mescla: "multiply", queimado: false }
-        : { cores: ["#E6E8EA", "#B8BCC0", "#D6D9DC"], opacidade: 0.93, mescla: "source-over", queimado: false };
+      return { cores: fundoClaro ? INOX_EM_CLARO : INOX_EM_ESCURO, opacidade: 1, mescla: "source-over", queimado: false, escovado: true };
     default:
+      // Plástico/outros: o laser clareia (ou escurece em peça clara).
       return fundoClaro
-        ? { cores: ["#5A5A5A", "#707070"], opacidade: 0.75, mescla: "multiply", queimado: false }
-        : { cores: ["#D8D8D8", "#BDBDBD"], opacidade: 0.85, mescla: "source-over", queimado: false };
+        ? { cores: ["#6A6F74", "#808589"], opacidade: 0.8, mescla: "multiply", queimado: false, escovado: false }
+        : { cores: ["#E4E6E8", "#CACDD0"], opacidade: 0.9, mescla: "source-over", queimado: false, escovado: false };
   }
 }
 
@@ -53,13 +44,42 @@ function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: stri
   ctx.globalCompositeOperation = "source-over";
 }
 
-export function aplicarAcabamento(
-  logo: HTMLImageElement | HTMLCanvasElement,
-  tecnica: TecnicaPublica,
-  material: Material,
-  cor: CorGravacao,
-  fundoClaro: boolean,
-): Acabamento {
+/** Riscos horizontais finos por cima (só onde há arte): textura de aço escovado. */
+function escovar(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.globalCompositeOperation = "source-atop";
+  const passo = Math.max(1, Math.round(h / 220));
+  let semente = 7;
+  const aleatorio = () => ((semente = (semente * 9301 + 49297) % 233280) / 233280);
+  for (let y = 0; y < h; y += passo) {
+    const v = aleatorio();
+    ctx.fillStyle = v > 0.5 ? `rgba(255,255,255,${(v - 0.5) * 0.35})` : `rgba(60,66,72,${(0.5 - v) * 0.22})`;
+    ctx.fillRect(0, y, w, passo);
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+
+/** Verniz: faixa de brilho diagonal e um leve escurecimento embaixo (relevo). */
+function envernizar(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.globalCompositeOperation = "source-atop";
+  const brilho = ctx.createLinearGradient(0, 0, w * 0.6, h);
+  brilho.addColorStop(0, "rgba(255,255,255,0.55)");
+  brilho.addColorStop(0.35, "rgba(255,255,255,0.12)");
+  brilho.addColorStop(0.5, "rgba(255,255,255,0)");
+  brilho.addColorStop(1, "rgba(0,0,0,0.12)");
+  ctx.fillStyle = brilho;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = "source-over";
+}
+
+export interface OpcoesAcabamento {
+  tecnica: TecnicaPublica;
+  material: Material;
+  cor: CorGravacao;
+  fundoClaro: boolean;
+  verniz?: boolean;
+}
+
+export function aplicarAcabamento(logo: HTMLImageElement | HTMLCanvasElement, o: OpcoesAcabamento): Acabamento {
   const w = logo instanceof HTMLImageElement ? logo.naturalWidth : logo.width;
   const h = logo instanceof HTMLImageElement ? logo.naturalHeight : logo.height;
   const c = document.createElement("canvas");
@@ -67,30 +87,28 @@ export function aplicarAcabamento(
   c.height = h;
   const ctx = c.getContext("2d")!;
 
-  if (tecnica === "laser") {
-    const l = laser(material, fundoClaro);
-    if (l.queimado) {
-      // Borda levemente "queimada" (desfocada), proporcional ao tamanho da arte.
-      ctx.filter = `blur(${Math.max(0.6, w / 700).toFixed(2)}px)`;
-    }
+  if (o.tecnica === "laser") {
+    const l = laser(o.material, o.fundoClaro);
+    // Borda levemente "queimada" (desfocada) na madeira, proporcional à arte.
+    if (l.queimado) ctx.filter = `blur(${Math.max(0.6, w / 700).toFixed(2)}px)`;
     ctx.drawImage(logo, 0, 0);
     ctx.filter = "none";
     tingir(ctx, w, h, l.cores);
+    if (l.escovado) escovar(ctx, w, h);
     return { imagem: c, opacidade: l.opacidade, mescla: l.mescla };
   }
 
   ctx.drawImage(logo, 0, 0);
-  if (cor.tipo === "solida") tingir(ctx, w, h, [cor.hex]);
-  if (tecnica === "dtf_textil") {
-    // Tinta no tecido: um pouco menos "chapada" que em superfície rígida.
-    return { imagem: c, opacidade: 0.92, mescla: "source-over" };
-  }
-  return { imagem: c, opacidade: 0.97, mescla: "source-over" };
+  if (o.cor.tipo === "solida") tingir(ctx, w, h, [o.cor.hex]);
+  if (o.tecnica === "dtf_uv" && o.verniz) envernizar(ctx, w, h);
+  if (o.tecnica === "dtf_textil") return { imagem: c, opacidade: 0.92, mescla: "source-over" };
+  if (o.tecnica === "silk") return { imagem: c, opacidade: 0.96, mescla: "source-over" };
+  return { imagem: c, opacidade: 0.98, mescla: "source-over" };
 }
 
 /** Luminância média (0-255) de um retângulo da foto, ignorando fundo branco
  * puro em volta do produto. Sem CORS a leitura falha -> assume escuro. */
-export function luminanciaRegiao(img: HTMLImageElement, x: number, y: number, w: number, h: number): number {
+export function luminanciaRegiao(img: CanvasImageSource, x: number, y: number, w: number, h: number): number {
   try {
     const c = document.createElement("canvas");
     const amostra = 48;
@@ -116,7 +134,7 @@ export function luminanciaRegiao(img: HTMLImageElement, x: number, y: number, w:
 
 /** Lê o arquivo enviado e devolve PNG (dataURL) com no máx. `max` px no lado
  * maior -- SVG sem tamanho vira bitmap e foto enorme não trava o canvas. */
-export async function lerLogo(file: File, max = 1200): Promise<string> {
+export async function lerLogo(file: File, max = 1000): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await carregarImagem(url, false);
@@ -149,4 +167,43 @@ export function carregarImagem(src: string, cors = true): Promise<HTMLImageEleme
     img.onerror = () => reject(new Error("Não foi possível carregar a imagem."));
     img.src = src;
   });
+}
+
+/** Cenário fixo do simulador (loja com mesa); o produto vai em cima da mesa. */
+export const CENARIO_URL = "/simulador/cenario-loja.webp";
+
+/** Produto (já sem fundo) em pé sobre a mesa do cenário, com sombra de contato. */
+export function montarCena(
+  cenario: HTMLImageElement,
+  produto: HTMLCanvasElement | HTMLImageElement,
+): { cena: HTMLCanvasElement; produto: { xPct: number; yPct: number; wPct: number; hPct: number } } {
+  const W = cenario.naturalWidth;
+  const H = cenario.naturalHeight;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(cenario, 0, 0, W, H);
+  const pw = produto instanceof HTMLImageElement ? produto.naturalWidth : produto.width;
+  const ph = produto instanceof HTMLImageElement ? produto.naturalHeight : produto.height;
+  // Altura até 60% da cena, largura até 62%; base apoiada na mesa (~86%).
+  const escala = Math.min((H * 0.6) / ph, (W * 0.62) / pw);
+  const w = pw * escala;
+  const h = ph * escala;
+  const base = H * 0.86;
+  const x = (W - w) / 2;
+  const sombra = ctx.createRadialGradient(W / 2, base, 0, W / 2, base, w * 0.55);
+  sombra.addColorStop(0, "rgba(40,30,20,0.38)");
+  sombra.addColorStop(1, "rgba(40,30,20,0)");
+  ctx.save();
+  ctx.translate(0, base);
+  ctx.scale(1, 0.09);
+  ctx.translate(0, -base);
+  ctx.fillStyle = sombra;
+  ctx.beginPath();
+  ctx.arc(W / 2, base, w * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.drawImage(produto, x, base - h, w, h);
+  return { cena: c, produto: { xPct: (x / W) * 100, yPct: ((base - h) / H) * 100, wPct: (w / W) * 100, hPct: (h / H) * 100 } };
 }
