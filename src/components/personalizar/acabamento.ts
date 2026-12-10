@@ -10,51 +10,46 @@ export interface Acabamento {
   mescla: GlobalCompositeOperation;
 }
 
-/** Laser no metal: tira a tinta e mostra o inox -- prata brilhante com
- * reflexo diagonal, como aço escovado. Em produto claro o inox aparece mais
- * escuro que a pintura, então o tom desce um pouco pra continuar legível. */
-const INOX_EM_ESCURO = ["#C9CED3", "#FFFFFF", "#DDE1E5", "#F7F8F9", "#B9BFC5", "#EEF0F2"];
-const INOX_EM_CLARO = ["#8D949B", "#D4D8DC", "#9EA5AC", "#C3C8CD", "#868D94"];
+/**
+ * Laser no metal: tira a tinta e mostra o inox. Referência (simulador de
+ * concorrente que o cliente aprovou, medida): ~85% da arte branco puro e
+ * uma faixa prata fria (~RGB 205/210/216) suave num canto -- liso, sem
+ * riscos nem faixas. Em produto claro o inox aparece mais escuro que a pintura.
+ * Pares [cor, posição 0-1] do gradiente.
+ */
+type Parada = [string, number];
+const INOX_EM_ESCURO: Parada[] = [["#CDD2D8", 0], ["#E9ECF0", 0.22], ["#FFFFFF", 0.38], ["#FFFFFF", 0.86], ["#EEF0F3", 1]];
+const INOX_EM_CLARO: Parada[] = [["#8E959C", 0], ["#A9AFB5", 0.45], ["#C2C7CC", 0.55], ["#979EA5", 1]];
 
-function laser(material: Material, fundoClaro: boolean): { cores: string[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean; escovado: boolean } {
+function laser(material: Material, fundoClaro: boolean): { cores: string[] | Parada[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean } {
   switch (material) {
     case "madeira":
-      return { cores: ["#4A2C17", "#5C3A1E"], opacidade: 0.85, mescla: "multiply", queimado: true, escovado: false };
+      return { cores: ["#4A2C17", "#5C3A1E"], opacidade: 0.85, mescla: "multiply", queimado: true };
     case "metal":
-      return { cores: fundoClaro ? INOX_EM_CLARO : INOX_EM_ESCURO, opacidade: 1, mescla: "source-over", queimado: false, escovado: true };
+      return { cores: fundoClaro ? INOX_EM_CLARO : INOX_EM_ESCURO, opacidade: 1, mescla: "source-over", queimado: false };
     default:
       // Plástico/outros: o laser clareia (ou escurece em peça clara).
       return fundoClaro
-        ? { cores: ["#6A6F74", "#808589"], opacidade: 0.8, mescla: "multiply", queimado: false, escovado: false }
-        : { cores: ["#E4E6E8", "#CACDD0"], opacidade: 0.9, mescla: "source-over", queimado: false, escovado: false };
+        ? { cores: ["#6A6F74", "#808589"], opacidade: 0.8, mescla: "multiply", queimado: false }
+        : { cores: ["#E4E6E8", "#CACDD0"], opacidade: 0.9, mescla: "source-over", queimado: false };
   }
 }
 
 /** Pinta tudo que é desenho da logo (pela transparência) com um gradiente. */
-function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: string[]) {
+function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: string[] | Parada[]) {
   ctx.globalCompositeOperation = "source-in";
   if (cores.length === 1) {
-    ctx.fillStyle = cores[0];
+    const c = cores[0];
+    ctx.fillStyle = typeof c === "string" ? c : c[0];
   } else {
     const g = ctx.createLinearGradient(0, 0, w, h);
-    cores.forEach((c, i) => g.addColorStop(i / (cores.length - 1), c));
+    cores.forEach((c, i) => {
+      if (typeof c === "string") g.addColorStop(i / (cores.length - 1), c);
+      else g.addColorStop(c[1], c[0]);
+    });
     ctx.fillStyle = g;
   }
   ctx.fillRect(0, 0, w, h);
-  ctx.globalCompositeOperation = "source-over";
-}
-
-/** Riscos horizontais finos por cima (só onde há arte): textura de aço escovado. */
-function escovar(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  ctx.globalCompositeOperation = "source-atop";
-  const passo = Math.max(1, Math.round(h / 220));
-  let semente = 7;
-  const aleatorio = () => ((semente = (semente * 9301 + 49297) % 233280) / 233280);
-  for (let y = 0; y < h; y += passo) {
-    const v = aleatorio();
-    ctx.fillStyle = v > 0.5 ? `rgba(255,255,255,${(v - 0.5) * 0.35})` : `rgba(60,66,72,${(0.5 - v) * 0.22})`;
-    ctx.fillRect(0, y, w, passo);
-  }
   ctx.globalCompositeOperation = "source-over";
 }
 
@@ -89,12 +84,13 @@ export function aplicarAcabamento(logo: HTMLImageElement | HTMLCanvasElement, o:
 
   if (o.tecnica === "laser") {
     const l = laser(o.material, o.fundoClaro);
-    // Borda levemente "queimada" (desfocada) na madeira, proporcional à arte.
+    // Borda levemente "queimada" (desfocada) na madeira; no metal só um
+    // toque, pra parecer gravado e não um adesivo recortado.
     if (l.queimado) ctx.filter = `blur(${Math.max(0.6, w / 700).toFixed(2)}px)`;
+    else if (o.material === "metal") ctx.filter = `blur(${Math.min(1.2, Math.max(0.3, w / 1000)).toFixed(2)}px)`;
     ctx.drawImage(logo, 0, 0);
     ctx.filter = "none";
     tingir(ctx, w, h, l.cores);
-    if (l.escovado) escovar(ctx, w, h);
     return { imagem: c, opacidade: l.opacidade, mescla: l.mescla };
   }
 
