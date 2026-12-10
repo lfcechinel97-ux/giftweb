@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef, lazy, Suspense } from "react";
 import { registrarAcessoProduto } from "@/lib/acessoProduto";
 import { useParams, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -16,10 +16,17 @@ import ProductCard from "@/components/ProductCard";
 import HowItWorks from "@/components/HowItWorks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Minus, Plus, X, Ruler, Weight, ArrowUpDown, MoveHorizontal, Truck, Palette, Building2, ZoomIn, ChevronLeft, ChevronRight, ShoppingCart, Check } from "lucide-react";
+import { Minus, Plus, X, Ruler, Weight, ArrowUpDown, MoveHorizontal, Truck, Palette, Building2, ZoomIn, ChevronLeft, ChevronRight, ShoppingCart, Check, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useQuotation } from "@/contexts/QuotationContext";
 import type { Tables } from "@/integrations/supabase/types";
+
+// Simulador "Personalizar com a minha logo": em teste, o botão só aparece
+// com ?simulador=1 na URL. Para liberar a todos os clientes, troque por true.
+const SIMULADOR_LIBERADO = false;
+
+// Fabric.js só baixa quando o cliente abre o simulador.
+const PersonalizarLogoDialog = lazy(() => import("@/components/personalizar/PersonalizarLogoDialog"));
 
 type Product = ProdutoPublico;
 
@@ -51,6 +58,8 @@ const ProductDetail = () => {
   const [justAdded, setJustAdded] = useState(false);
   const { addItem, setIsOpen } = useQuotation();
   const [lightbox, setLightbox] = useState(false);
+  const [personalizarAberto, setPersonalizarAberto] = useState(false);
+  const mostrarSimulador = SIMULADOR_LIBERADO || new URLSearchParams(window.location.search).has("simulador");
   const [lbActive, setLbActive] = useState(0);
   const [activeImg, setActiveImg] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -395,6 +404,17 @@ const ProductDetail = () => {
                   <ZoomIn className="w-4 h-4 text-muted-foreground" />
                   </button>
                 </div>
+
+                {/* Simulador: cliente envia a logo e vê no produto */}
+                {mostrarSimulador && (
+                <button
+                  type="button"
+                  onClick={() => setPersonalizarAberto(true)}
+                  className="w-full rounded-xl flex items-center justify-center gap-2 font-semibold text-sm py-2.5 px-4 border-2 border-indigo-500 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" /> Personalizar com a minha logo
+                </button>
+                )}
 
                 {/* SKU — minimalista */}
                 {displayCodigo && (
@@ -784,6 +804,19 @@ const ProductDetail = () => {
         </main>
         <Footer />
         <CartFab />
+
+        {personalizarAberto && (
+          <Suspense fallback={null}>
+            <PersonalizarLogoDialog
+              open={personalizarAberto}
+              onOpenChange={setPersonalizarAberto}
+              produto={{ nome: product.nome, descricao: product.descricao, categoria: product.categoria }}
+              fotos={allImages}
+              fotoInicial={displayedMain}
+              onAdicionarOrcamento={handleAddToCart}
+            />
+          </Suspense>
+        )}
 
         {/* Lightbox — shows all images (API + admin) */}
         {lightbox && (() => {
