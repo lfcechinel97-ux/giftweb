@@ -50,6 +50,7 @@ const AdminLogin = lazyRetry(() => import("./pages/admin/AdminLogin.tsx"));
 const OpTerceirizada = lazyRetry(() => import("./pages/OpTerceirizada.tsx"));
 const PcpTerceirizada = lazyRetry(() => import("./pages/PcpTerceirizada.tsx"));
 const MockupStudio = lazyRetry(() => import("./pages/MockupStudio.tsx"));
+const MockupStudio2 = lazyRetry(() => import("./pages/MockupStudio2.tsx"));
 const CartelaDtf = lazyRetry(() => import("./pages/CartelaDtf.tsx"));
 const MedidaDespacho = lazyRetry(() => import("./pages/MedidaDespacho.tsx"));
 const MedidaDespachoCalibrar = lazyRetry(() => import("./pages/MedidaDespachoCalibrar.tsx"));
@@ -145,6 +146,7 @@ const App = () => (
               <Route path="/op-terceirizada/:token" element={<OpTerceirizada />} />
               <Route path="/pcp/terceirizada" element={<PcpTerceirizada />} />
               <Route path="/mockup" element={<AdminGuard><MockupStudio /></AdminGuard>} />
+              <Route path="/mockup2" element={<AdminGuard><MockupStudio2 /></AdminGuard>} />
               <Route path="/carteladtf" element={<AdminGuard><CartelaDtf /></AdminGuard>} />
               <Route path="/medidadespacho" element={<AdminGuard><MedidaDespacho /></AdminGuard>} />
               <Route path="/medidadespacho/calibrar" element={<AdminGuard><MedidaDespachoCalibrar /></AdminGuard>} />

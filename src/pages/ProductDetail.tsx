@@ -21,6 +21,10 @@ import { toast } from "sonner";
 import { useQuotation } from "@/contexts/QuotationContext";
 import type { Tables } from "@/integrations/supabase/types";
 
+// Simulador "Personalizar com a minha logo": em teste, o botão só aparece
+// com ?simulador=1 na URL. Para liberar a todos os clientes, troque por true.
+const SIMULADOR_LIBERADO = false;
+
 // Fabric.js só baixa quando o cliente abre o simulador.
 const PersonalizarLogoDialog = lazy(() => import("@/components/personalizar/PersonalizarLogoDialog"));
 
@@ -55,6 +59,7 @@ const ProductDetail = () => {
   const { addItem, setIsOpen } = useQuotation();
   const [lightbox, setLightbox] = useState(false);
   const [personalizarAberto, setPersonalizarAberto] = useState(false);
+  const mostrarSimulador = SIMULADOR_LIBERADO || new URLSearchParams(window.location.search).has("simulador");
   const [lbActive, setLbActive] = useState(0);
   const [activeImg, setActiveImg] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -401,6 +406,7 @@ const ProductDetail = () => {
                 </div>
 
                 {/* Simulador: cliente envia a logo e vê no produto */}
+                {mostrarSimulador && (
                 <button
                   type="button"
                   onClick={() => setPersonalizarAberto(true)}
@@ -408,6 +414,7 @@ const ProductDetail = () => {
                 >
                   <Sparkles className="w-4 h-4 shrink-0" /> Personalizar com a minha logo
                 </button>
+                )}
 
                 {/* SKU — minimalista */}
                 {displayCodigo && (
