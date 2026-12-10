@@ -10,52 +10,63 @@ export interface Acabamento {
   mescla: GlobalCompositeOperation;
 }
 
-/** Laser no metal: tira a tinta e mostra o inox -- prata brilhante com
- * reflexo diagonal, como aço escovado. Em produto claro o inox aparece mais
- * escuro que a pintura, então o tom desce um pouco pra continuar legível. */
-const INOX_EM_ESCURO = ["#C9CED3", "#FFFFFF", "#DDE1E5", "#F7F8F9", "#B9BFC5", "#EEF0F2"];
-const INOX_EM_CLARO = ["#8D949B", "#D4D8DC", "#9EA5AC", "#C3C8CD", "#868D94"];
+/**
+ * Laser no metal: tira a tinta e mostra o inox. Referência (simulador de
+ * concorrente que o cliente aprovou, medida): ~85% da arte branco puro e
+ * uma faixa prata fria (~RGB 205/210/216) suave num canto -- liso, sem
+ * riscos nem faixas. Em produto claro o inox aparece mais escuro que a pintura.
+ * Pares [cor, posição 0-1] do gradiente.
+ */
+type Parada = [string, number];
+const INOX_EM_ESCURO: Parada[] = [["#D3D8DF", 0], ["#F1F3F6", 0.22], ["#FFFFFF", 0.36], ["#DDE2E8", 0.52], ["#C9CFD7", 0.62], ["#F3F5F8", 0.8], ["#FFFFFF", 1]];
+const INOX_EM_CLARO: Parada[] = [["#8E959C", 0], ["#A9AFB5", 0.45], ["#C2C7CC", 0.55], ["#979EA5", 1]];
 
-function laser(material: Material, fundoClaro: boolean): { cores: string[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean; escovado: boolean } {
+function laser(material: Material, fundoClaro: boolean): { cores: string[] | Parada[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean } {
   switch (material) {
     case "madeira":
-      return { cores: ["#4A2C17", "#5C3A1E"], opacidade: 0.85, mescla: "multiply", queimado: true, escovado: false };
+      return { cores: ["#4A2C17", "#5C3A1E"], opacidade: 0.85, mescla: "multiply", queimado: true };
     case "metal":
-      return { cores: fundoClaro ? INOX_EM_CLARO : INOX_EM_ESCURO, opacidade: 1, mescla: "source-over", queimado: false, escovado: true };
+      return { cores: fundoClaro ? INOX_EM_CLARO : INOX_EM_ESCURO, opacidade: 1, mescla: "source-over", queimado: false };
     default:
       // Plástico/outros: o laser clareia (ou escurece em peça clara).
       return fundoClaro
-        ? { cores: ["#6A6F74", "#808589"], opacidade: 0.8, mescla: "multiply", queimado: false, escovado: false }
-        : { cores: ["#E4E6E8", "#CACDD0"], opacidade: 0.9, mescla: "source-over", queimado: false, escovado: false };
+        ? { cores: ["#6A6F74", "#808589"], opacidade: 0.8, mescla: "multiply", queimado: false }
+        : { cores: ["#E4E6E8", "#CACDD0"], opacidade: 0.9, mescla: "source-over", queimado: false };
   }
 }
 
 /** Pinta tudo que é desenho da logo (pela transparência) com um gradiente. */
-function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: string[]) {
+function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: string[] | Parada[]) {
   ctx.globalCompositeOperation = "source-in";
   if (cores.length === 1) {
-    ctx.fillStyle = cores[0];
+    const c = cores[0];
+    ctx.fillStyle = typeof c === "string" ? c : c[0];
   } else {
-    const g = ctx.createLinearGradient(0, 0, w, h);
-    cores.forEach((c, i) => g.addColorStop(i / (cores.length - 1), c));
+    const g = ctx.createLinearGradient(0, h, w, 0);
+    cores.forEach((c, i) => {
+      if (typeof c === "string") g.addColorStop(i / (cores.length - 1), c);
+      else g.addColorStop(c[1], c[0]);
+    });
     ctx.fillStyle = g;
   }
   ctx.fillRect(0, 0, w, h);
   ctx.globalCompositeOperation = "source-over";
 }
 
-/** Riscos horizontais finos por cima (só onde há arte): textura de aço escovado. */
-function escovar(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  ctx.globalCompositeOperation = "source-atop";
-  const passo = Math.max(1, Math.round(h / 220));
+/** Granulado fino (inox jateado/acetinado): o gravado não fica liso de adesivo. */
+function acetinar(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
   let semente = 7;
-  const aleatorio = () => ((semente = (semente * 9301 + 49297) % 233280) / 233280);
-  for (let y = 0; y < h; y += passo) {
-    const v = aleatorio();
-    ctx.fillStyle = v > 0.5 ? `rgba(255,255,255,${(v - 0.5) * 0.35})` : `rgba(60,66,72,${(0.5 - v) * 0.22})`;
-    ctx.fillRect(0, y, w, passo);
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    semente = (semente * 16807) % 2147483647;
+    const r = ((semente / 2147483647) - 0.5) * 8;
+    d[i] = Math.max(0, Math.min(255, d[i] + r));
+    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + r));
+    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + r));
   }
-  ctx.globalCompositeOperation = "source-over";
+  ctx.putImageData(img, 0, 0);
 }
 
 /** Verniz: faixa de brilho diagonal e um leve escurecimento embaixo (relevo). */
@@ -89,12 +100,14 @@ export function aplicarAcabamento(logo: HTMLImageElement | HTMLCanvasElement, o:
 
   if (o.tecnica === "laser") {
     const l = laser(o.material, o.fundoClaro);
-    // Borda levemente "queimada" (desfocada) na madeira, proporcional à arte.
+    // Borda levemente "queimada" (desfocada) na madeira; no metal só um
+    // toque, pra parecer gravado e não um adesivo recortado.
     if (l.queimado) ctx.filter = `blur(${Math.max(0.6, w / 700).toFixed(2)}px)`;
+    else if (o.material === "metal") ctx.filter = `blur(${Math.min(1.2, Math.max(0.3, w / 1000)).toFixed(2)}px)`;
     ctx.drawImage(logo, 0, 0);
     ctx.filter = "none";
     tingir(ctx, w, h, l.cores);
-    if (l.escovado) escovar(ctx, w, h);
+    if (o.material === "metal") acetinar(ctx, w, h);
     return { imagem: c, opacidade: l.opacidade, mescla: l.mescla };
   }
 
@@ -108,6 +121,35 @@ export function aplicarAcabamento(logo: HTMLImageElement | HTMLCanvasElement, o:
 
 /** Luminância média (0-255) de um retângulo da foto, ignorando fundo branco
  * puro em volta do produto. Sem CORS a leitura falha -> assume escuro. */
+/**
+ * Reduz a imagem até `largura` px em etapas de metade, com suavização alta.
+ * Reduzir 1000px -> 100px de uma vez (como o canvas faz) "serrilha" e some
+ * com traço fino e letra pequena da logo.
+ */
+export function reduzirComQualidade(src: HTMLImageElement | HTMLCanvasElement, largura: number): HTMLCanvasElement {
+  const w0 = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+  const h0 = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+  let atual: HTMLImageElement | HTMLCanvasElement = src;
+  let w = w0;
+  let h = h0;
+  const alvo = Math.max(1, Math.round(Math.min(largura, w0)));
+  const passo = (nw: number, nh: number) => {
+    const c = document.createElement("canvas");
+    c.width = nw;
+    c.height = nh;
+    const ctx = c.getContext("2d")!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(atual, 0, 0, nw, nh);
+    atual = c;
+    w = nw;
+    h = nh;
+  };
+  while (w / 2 >= alvo) passo(Math.round(w / 2), Math.round(h / 2));
+  if (w !== alvo || !(atual instanceof HTMLCanvasElement)) passo(alvo, Math.max(1, Math.round((h0 * alvo) / w0)));
+  return atual as HTMLCanvasElement;
+}
+
 export function luminanciaRegiao(img: CanvasImageSource, x: number, y: number, w: number, h: number): number {
   try {
     const c = document.createElement("canvas");
@@ -134,7 +176,7 @@ export function luminanciaRegiao(img: CanvasImageSource, x: number, y: number, w
 
 /** Lê o arquivo enviado e devolve PNG (dataURL) com no máx. `max` px no lado
  * maior -- SVG sem tamanho vira bitmap e foto enorme não trava o canvas. */
-export async function lerLogo(file: File, max = 1000): Promise<string> {
+export async function lerLogo(file: File, max = 1400): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await carregarImagem(url, false);
@@ -173,9 +215,13 @@ export function carregarImagem(src: string, cors = true): Promise<HTMLImageEleme
 export const CENARIO_URL = "/simulador/cenario-loja.webp";
 
 /** Produto (já sem fundo) em pé sobre a mesa do cenário, com sombra de contato. */
+/** Ponto da mesa onde o produto se apoia (em % da cena); o tamanho do produto cresce/encolhe a partir dele. */
+export const BASE_PRODUTO = { xPct: 50, yPct: 86 };
+
 export function montarCena(
   cenario: HTMLImageElement,
   produto: HTMLCanvasElement | HTMLImageElement,
+  tamanho = 1,
 ): { cena: HTMLCanvasElement; produto: { xPct: number; yPct: number; wPct: number; hPct: number } } {
   const W = cenario.naturalWidth;
   const H = cenario.naturalHeight;
@@ -186,11 +232,11 @@ export function montarCena(
   ctx.drawImage(cenario, 0, 0, W, H);
   const pw = produto instanceof HTMLImageElement ? produto.naturalWidth : produto.width;
   const ph = produto instanceof HTMLImageElement ? produto.naturalHeight : produto.height;
-  // Altura até 60% da cena, largura até 62%; base apoiada na mesa (~86%).
-  const escala = Math.min((H * 0.6) / ph, (W * 0.62) / pw);
+  // Altura até 60% da cena, largura até 62% (x tamanho escolhido); base apoiada na mesa.
+  const escala = Math.min((H * 0.6) / ph, (W * 0.62) / pw) * tamanho;
   const w = pw * escala;
   const h = ph * escala;
-  const base = H * 0.86;
+  const base = (H * BASE_PRODUTO.yPct) / 100;
   const x = (W - w) / 2;
   const sombra = ctx.createRadialGradient(W / 2, base, 0, W / 2, base, w * 0.55);
   sombra.addColorStop(0, "rgba(40,30,20,0.38)");
