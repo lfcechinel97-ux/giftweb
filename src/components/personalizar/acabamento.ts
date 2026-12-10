@@ -108,6 +108,35 @@ export function aplicarAcabamento(logo: HTMLImageElement | HTMLCanvasElement, o:
 
 /** Luminância média (0-255) de um retângulo da foto, ignorando fundo branco
  * puro em volta do produto. Sem CORS a leitura falha -> assume escuro. */
+/**
+ * Reduz a imagem até `largura` px em etapas de metade, com suavização alta.
+ * Reduzir 1000px -> 100px de uma vez (como o canvas faz) "serrilha" e some
+ * com traço fino e letra pequena da logo.
+ */
+export function reduzirComQualidade(src: HTMLImageElement | HTMLCanvasElement, largura: number): HTMLCanvasElement {
+  const w0 = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+  const h0 = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+  let atual: HTMLImageElement | HTMLCanvasElement = src;
+  let w = w0;
+  let h = h0;
+  const alvo = Math.max(1, Math.round(Math.min(largura, w0)));
+  const passo = (nw: number, nh: number) => {
+    const c = document.createElement("canvas");
+    c.width = nw;
+    c.height = nh;
+    const ctx = c.getContext("2d")!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(atual, 0, 0, nw, nh);
+    atual = c;
+    w = nw;
+    h = nh;
+  };
+  while (w / 2 >= alvo) passo(Math.round(w / 2), Math.round(h / 2));
+  if (w !== alvo || !(atual instanceof HTMLCanvasElement)) passo(alvo, Math.max(1, Math.round((h0 * alvo) / w0)));
+  return atual as HTMLCanvasElement;
+}
+
 export function luminanciaRegiao(img: CanvasImageSource, x: number, y: number, w: number, h: number): number {
   try {
     const c = document.createElement("canvas");
@@ -134,7 +163,7 @@ export function luminanciaRegiao(img: CanvasImageSource, x: number, y: number, w
 
 /** Lê o arquivo enviado e devolve PNG (dataURL) com no máx. `max` px no lado
  * maior -- SVG sem tamanho vira bitmap e foto enorme não trava o canvas. */
-export async function lerLogo(file: File, max = 1000): Promise<string> {
+export async function lerLogo(file: File, max = 1400): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await carregarImagem(url, false);
@@ -173,9 +202,13 @@ export function carregarImagem(src: string, cors = true): Promise<HTMLImageEleme
 export const CENARIO_URL = "/simulador/cenario-loja.webp";
 
 /** Produto (já sem fundo) em pé sobre a mesa do cenário, com sombra de contato. */
+/** Ponto da mesa onde o produto se apoia (em % da cena); o tamanho do produto cresce/encolhe a partir dele. */
+export const BASE_PRODUTO = { xPct: 50, yPct: 86 };
+
 export function montarCena(
   cenario: HTMLImageElement,
   produto: HTMLCanvasElement | HTMLImageElement,
+  tamanho = 1,
 ): { cena: HTMLCanvasElement; produto: { xPct: number; yPct: number; wPct: number; hPct: number } } {
   const W = cenario.naturalWidth;
   const H = cenario.naturalHeight;
@@ -186,11 +219,11 @@ export function montarCena(
   ctx.drawImage(cenario, 0, 0, W, H);
   const pw = produto instanceof HTMLImageElement ? produto.naturalWidth : produto.width;
   const ph = produto instanceof HTMLImageElement ? produto.naturalHeight : produto.height;
-  // Altura até 60% da cena, largura até 62%; base apoiada na mesa (~86%).
-  const escala = Math.min((H * 0.6) / ph, (W * 0.62) / pw);
+  // Altura até 60% da cena, largura até 62% (x tamanho escolhido); base apoiada na mesa.
+  const escala = Math.min((H * 0.6) / ph, (W * 0.62) / pw) * tamanho;
   const w = pw * escala;
   const h = ph * escala;
-  const base = H * 0.86;
+  const base = (H * BASE_PRODUTO.yPct) / 100;
   const x = (W - w) / 2;
   const sombra = ctx.createRadialGradient(W / 2, base, 0, W / 2, base, w * 0.55);
   sombra.addColorStop(0, "rgba(40,30,20,0.38)");

@@ -94,3 +94,20 @@ describe("recortarProduto", () => {
     expect(visivel(r, 20, 40)).toBe(true);
   });
 });
+
+describe("recortarProduto: sombra e borda", () => {
+  it("tira a sombra cinza clara do chão embaixo do produto", () => {
+    const SOMBRA: Rgba = [205, 205, 205, 255];
+    // produto escuro e uma faixa de sombra logo abaixo, colada nele
+    const r = recortarProduto(imagem(100, 120, BRANCO, [[30, 10, 70, 100, PRETO], [20, 100, 80, 108, SOMBRA]]));
+    expect(r.h).toBe(90); // só o produto, sem a faixa da sombra
+    expect(r.w).toBe(40);
+  });
+  it("não come a parte de cima de um produto branco", () => {
+    const CINZA: Rgba = [120, 120, 120, 255];
+    const QUASE_BRANCO: Rgba = [235, 235, 235, 255];
+    // produto quase branco com contorno cinza
+    const r = recortarProduto(imagem(100, 100, BRANCO, [[29, 9, 71, 91, CINZA], [30, 10, 70, 90, QUASE_BRANCO]]));
+    expect(visivel(r, 21, 20)).toBe(true);
+  });
+});

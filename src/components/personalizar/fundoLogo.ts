@@ -281,7 +281,42 @@ export function recortarProduto(foto: Bitmap, tol = 34): Bitmap {
   if (b.filter((i) => vazio(foto, i)).length > b.length * 0.5) return recortarVazio(foto);
   const ref = corMediana(foto, b);
   const fundo = inundar(foto, b, ref, tol);
-  return recortarVazio(apagar(foto, fundo, ref, tol));
+  tirarSombraDoChao(foto, fundo);
+  // Borda mais agressiva que na logo: pixel de contorno claro (meio fundo
+  // branco) sumia pouco e deixava um "halo" branco em volta do produto.
+  return recortarVazio(apagar(foto, fundo, ref, tol * 2));
+}
+
+/**
+ * Sombra suave no chão da foto (cinza neutro claro, colado ao fundo, embaixo
+ * do produto) entra no fundo. Só na faixa de baixo do produto, pra não
+ * avançar sobre um produto branco/claro.
+ */
+function tirarSombraDoChao(foto: Bitmap, fundo: Uint8Array) {
+  const { w, h, data: p } = foto;
+  let yMin = h, yMax = -1;
+  for (let i = 0; i < w * h; i++) {
+    if (fundo[i] || vazio(foto, i)) continue;
+    const y = (i / w) | 0;
+    if (y < yMin) yMin = y;
+    if (y > yMax) yMax = y;
+  }
+  if (yMax < 0) return;
+  const limite = yMax - (yMax - yMin) * 0.12;
+  const sombra = (i: number) => {
+    if (fundo[i] || (i / w) < limite) return false;
+    const o = i * 4;
+    const mx = Math.max(p[o], p[o + 1], p[o + 2]);
+    const mn = Math.min(p[o], p[o + 1], p[o + 2]);
+    return mx - mn < 16 && 0.299 * p[o] + 0.587 * p[o + 1] + 0.114 * p[o + 2] > 165;
+  };
+  const fila: number[] = [];
+  for (let i = Math.floor(limite) * w; i < w * h; i++) {
+    if (!fundo[i]) continue;
+    cadaVizinho(i, w, h, (v) => { if (sombra(v)) { fundo[v] = 1; fila.push(v); } });
+  }
+  const visitar = (v: number) => { if (sombra(v)) { fundo[v] = 1; fila.push(v); } };
+  while (fila.length) cadaVizinho(fila.pop()!, w, h, visitar);
 }
 
 /** Recorta o vazio em volta (a caixa de seleção fica justa na arte). */
