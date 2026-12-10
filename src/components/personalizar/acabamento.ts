@@ -18,7 +18,7 @@ export interface Acabamento {
  * Pares [cor, posição 0-1] do gradiente.
  */
 type Parada = [string, number];
-const INOX_EM_ESCURO: Parada[] = [["#CDD2D8", 0], ["#E9ECF0", 0.22], ["#FFFFFF", 0.38], ["#FFFFFF", 0.86], ["#EEF0F3", 1]];
+const INOX_EM_ESCURO: Parada[] = [["#D3D8DF", 0], ["#F1F3F6", 0.22], ["#FFFFFF", 0.36], ["#DDE2E8", 0.52], ["#C9CFD7", 0.62], ["#F3F5F8", 0.8], ["#FFFFFF", 1]];
 const INOX_EM_CLARO: Parada[] = [["#8E959C", 0], ["#A9AFB5", 0.45], ["#C2C7CC", 0.55], ["#979EA5", 1]];
 
 function laser(material: Material, fundoClaro: boolean): { cores: string[] | Parada[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean } {
@@ -42,7 +42,7 @@ function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: stri
     const c = cores[0];
     ctx.fillStyle = typeof c === "string" ? c : c[0];
   } else {
-    const g = ctx.createLinearGradient(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, h, w, 0);
     cores.forEach((c, i) => {
       if (typeof c === "string") g.addColorStop(i / (cores.length - 1), c);
       else g.addColorStop(c[1], c[0]);
@@ -51,6 +51,22 @@ function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: stri
   }
   ctx.fillRect(0, 0, w, h);
   ctx.globalCompositeOperation = "source-over";
+}
+
+/** Granulado fino (inox jateado/acetinado): o gravado não fica liso de adesivo. */
+function acetinar(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  let semente = 7;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    semente = (semente * 16807) % 2147483647;
+    const r = ((semente / 2147483647) - 0.5) * 8;
+    d[i] = Math.max(0, Math.min(255, d[i] + r));
+    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + r));
+    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + r));
+  }
+  ctx.putImageData(img, 0, 0);
 }
 
 /** Verniz: faixa de brilho diagonal e um leve escurecimento embaixo (relevo). */
@@ -91,6 +107,7 @@ export function aplicarAcabamento(logo: HTMLImageElement | HTMLCanvasElement, o:
     ctx.drawImage(logo, 0, 0);
     ctx.filter = "none";
     tingir(ctx, w, h, l.cores);
+    if (o.material === "metal") acetinar(ctx, w, h);
     return { imagem: c, opacidade: l.opacidade, mescla: l.mescla };
   }
 
