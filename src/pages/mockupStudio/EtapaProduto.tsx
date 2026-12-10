@@ -66,6 +66,7 @@ export default function EtapaProduto({ onSelecionar, recentes, carregandoRecente
       id: variante.id,
       nome: grupo.parent.nome,
       codigoAmigavel: variante.codigo_amigavel,
+      categoria: grupo.parent.categoria,
       visoes: fotos.map((url, i) => ({ id: `${variante.id}-${i}`, nome: i === 0 ? "Vista 1" : `Vista ${i + 1}`, fotoUrl: url })),
     });
   };

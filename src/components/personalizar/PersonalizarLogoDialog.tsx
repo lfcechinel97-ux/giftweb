@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Canvas, FabricImage } from "fabric";
-import { ArrowLeft, ArrowRight, Check, Pipette, Undo2, Download, ImageUp, Loader2, RotateCw, ShoppingCart, Sparkles, Trash2, Wand2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Pipette, Undo2, Download, ImageUp, Loader2, RotateCcw, RotateCw, ShoppingCart, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { apagarNoPonto, bitmapDeImagem, bitmapParaDataUrl, gerarOpcoesFundo, recortarVazio, type Bitmap, type OpcaoFundo } from "./fundoLogo";
+import { bitmapDeImagem, recortarVazio, type Bitmap, type OpcaoFundo } from "./fundoLogo";
+import { apagarNoPontoAsync, opcoesFundoAsync, recortarProdutoAsync } from "./fundoCliente";
 import { MATERIAIS, TECNICAS_POR_MATERIAL, TECNICAS_PUBLICAS, detectarMaterial, type Material, type TecnicaPublica } from "./materiais";
-import { aplicarAcabamento, carregarImagem, lerLogo, luminanciaRegiao, type CorGravacao } from "./acabamento";
+import { CENARIO_URL, aplicarAcabamento, carregarImagem, lerLogo, luminanciaRegiao, montarCena, type CorGravacao } from "./acabamento";
 
 interface Props {
   open: boolean;
@@ -17,16 +18,55 @@ interface Props {
   onAdicionarOrcamento?: () => void;
 }
 
-/** Posição da logo em % da foto (centro), largura em % e ângulo. */
+/** Posição da logo em % da cena (centro), largura em % e ângulo. */
 interface Posicao { xPct: number; yPct: number; wPct: number; angulo: number }
+/** Onde o produto ficou na cena, em %. */
+interface Caixa { xPct: number; yPct: number; wPct: number; hPct: number }
 
-const POSICAO_PADRAO: Posicao = { xPct: 50, yPct: 50, wPct: 32, angulo: 0 };
-const MAX_MB = 5;
+const MAX_MB = 25;
 const CORES_RAPIDAS: { id: string; nome: string; hex?: string }[] = [
   { id: "original", nome: "Original" },
   { id: "#FFFFFF", nome: "Branco", hex: "#FFFFFF" },
   { id: "#111111", nome: "Preto", hex: "#111111" },
 ];
+
+/** PNG em object URL -- toBlob comprime fora da thread da tela (toDataURL travava). */
+function bitmapParaUrl(bm: Bitmap): Promise<string> {
+  const c = document.createElement("canvas");
+  c.width = bm.w;
+  c.height = bm.h;
+  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(bm.data), bm.w, bm.h), 0, 0);
+  return new Promise((ok, falha) => c.toBlob((b) => (b ? ok(URL.createObjectURL(b)) : falha(new Error("PNG"))), "image/png"));
+}
+
+function bitmapParaCanvas(bm: Bitmap): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = bm.w;
+  c.height = bm.h;
+  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(bm.data), bm.w, bm.h), 0, 0);
+  return c;
+}
+
+/** Foto do produto reduzida (máx. 1000px) e em bitmap; null se o servidor não deixar ler os pixels. */
+async function lerFotoProduto(url: string): Promise<{ img: HTMLImageElement; bm: Bitmap | null }> {
+  try {
+    const img = await carregarImagem(url);
+    const escala = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * escala);
+    c.height = Math.round(img.naturalHeight * escala);
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return { img, bm: { w: c.width, h: c.height, data: ctx.getImageData(0, 0, c.width, c.height).data } };
+  } catch {
+    return { img: await carregarImagem(url, false), bm: null };
+  }
+}
+
+let cenarioCache: Promise<HTMLImageElement> | null = null;
+const carregarCenario = () => (cenarioCache ??= carregarImagem(CENARIO_URL, false));
+
+const normalizarAngulo = (a: number) => ((Math.round(a) % 360) + 360) % 360;
 
 export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fotos, fotoInicial, onAdicionarOrcamento }: Props) {
   const [etapa, setEtapa] = useState<1 | 2>(1);
@@ -35,23 +75,31 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   const [opcoes, setOpcoes] = useState<(OpcaoFundo & { url: string })[]>([]);
   const [escolha, setEscolha] = useState<string>("");
   const [edicoes, setEdicoes] = useState<Bitmap[]>([]);
-  const [processando, setProcessando] = useState(false);
   const [foto, setFoto] = useState<string>(fotoInicial || fotos[0] || "");
   const materialDetectado = useMemo(() => detectarMaterial(produto), [produto]);
   const [material, setMaterial] = useState<Material>(materialDetectado);
   const [tecnica, setTecnica] = useState<TecnicaPublica>(TECNICAS_POR_MATERIAL[materialDetectado][0]);
   const [cor, setCor] = useState<CorGravacao>({ tipo: "original" });
   const [corOutra, setCorOutra] = useState("#8B1A1A");
-  const [carregandoFoto, setCarregandoFoto] = useState(false);
+  const [verniz, setVerniz] = useState(false);
   const [selecionada, setSelecionada] = useState(false);
+  const [angulo, setAngulo] = useState(0);
+  // Quantas tarefas pesadas estão rodando -- mostra o "carregando" discreto.
+  const [ocupado, setOcupado] = useState(0);
+  const emCarga = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
+    setOcupado((n) => n + 1);
+    try { return await fn(); } finally { setOcupado((n) => n - 1); }
+  }, []);
 
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasElRef = useRef<HTMLCanvasElement>(null);
   const fabricRef = useRef<Canvas | null>(null);
-  const fotoImgRef = useRef<HTMLImageElement | null>(null);
+  const cenaRef = useRef<HTMLCanvasElement | null>(null);
+  const cenasCache = useRef(new Map<string, { cena: HTMLCanvasElement; produto: Caixa }>());
+  const produtoRef = useRef<Caixa | null>(null);
   const logoImgRef = useRef<HTMLImageElement | null>(null);
   const logoObjRef = useRef<FabricImage | null>(null);
-  const posicaoRef = useRef<Posicao>(POSICAO_PADRAO);
+  const posicaoRef = useRef<Posicao | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Ao abrir: volta pro começo, na foto e no material do produto atual.
@@ -67,6 +115,13 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   const trocarMaterial = (m: Material) => {
     setMaterial(m);
     if (!TECNICAS_POR_MATERIAL[m].includes(tecnica)) setTecnica(TECNICAS_POR_MATERIAL[m][0]);
+  };
+
+  /** Posição inicial: centro do produto, largura ~75% dele. */
+  const posicaoPadrao = (): Posicao => {
+    const p = produtoRef.current;
+    if (!p) return { xPct: 50, yPct: 55, wPct: 20, angulo: 0 };
+    return { xPct: p.xPct + p.wPct / 2, yPct: p.yPct + p.hPct * 0.55, wPct: p.wPct * 0.75, angulo: 0 };
   };
 
   // ── Canvas: cria quando o popup abre (o elemento só existe depois do portal montar).
@@ -94,69 +149,92 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
       const t = e.transform?.target;
       if (t) t.scaleY = t.scaleX;
     });
+    canvas.on("object:rotating", (e) => {
+      const t = e.transform?.target;
+      if (t) setAngulo(normalizarAngulo(t.angle || 0));
+    });
     canvas.on("object:modified", () => {
       guardar();
       setVersao((v) => v + 1);
     });
-    canvas.on("selection:created", () => setSelecionada(true));
-    canvas.on("selection:updated", () => setSelecionada(true));
-    canvas.on("selection:cleared", () => setSelecionada(false));
+    const aoSelecionar = () => {
+      const obj = canvas.getActiveObject();
+      setSelecionada(!!obj);
+      if (obj) setAngulo(normalizarAngulo(obj.angle || 0));
+    };
+    canvas.on("selection:created", aoSelecionar);
+    canvas.on("selection:updated", aoSelecionar);
+    canvas.on("selection:cleared", aoSelecionar);
   }, []);
-  // Força reaplicar o acabamento depois de mover (o laser depende da cor da
-  // foto embaixo da logo).
+  // Força reaplicar o acabamento depois de mover (o laser depende da cor do
+  // produto embaixo da logo).
   const [versao, setVersao] = useState(0);
 
-  // ── Foto do produto como fundo, no tamanho que cabe na área.
+  // ── Cena: cenário da loja + produto sem fundo em cima da mesa.
   useEffect(() => {
     if (!open || !foto) return;
     let cancelado = false;
-    setCarregandoFoto(true);
-    (async () => {
+    emCarga(async () => {
       try {
-        // Com CORS (pra poder baixar); se o servidor da foto não deixar, mostra mesmo assim.
-        const img = await carregarImagem(foto).catch(() => carregarImagem(foto, false));
+        let pronta = cenasCache.current.get(foto);
+        if (!pronta) {
+          const [cenario, { img, bm }] = await Promise.all([carregarCenario(), lerFotoProduto(foto)]);
+          // Sem acesso aos pixels (servidor da foto sem CORS): usa a foto como veio.
+          const recorte = bm ? bitmapParaCanvas(await recortarProdutoAsync(bm)) : img;
+          const { cena, produto: caixa } = montarCena(cenario, recorte);
+          pronta = { cena, produto: caixa };
+          cenasCache.current.set(foto, pronta);
+        }
         const canvas = fabricRef.current;
         if (cancelado || !canvas) return;
-        fotoImgRef.current = img;
+        cenaRef.current = pronta.cena;
+        produtoRef.current = pronta.produto;
         const area = areaRef.current;
         const maxW = Math.max(240, (area?.clientWidth ?? 560) - 24);
         const maxH = Math.max(240, (area?.clientHeight ?? 560) - 24);
-        const escala = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
-        const w = Math.round(img.naturalWidth * escala);
-        const h = Math.round(img.naturalHeight * escala);
-        canvas.setDimensions({ width: w, height: h });
-        canvas.backgroundImage = new FabricImage(img, { scaleX: escala, scaleY: escala, selectable: false, evented: false });
+        const escala = Math.min(maxW / pronta.cena.width, maxH / pronta.cena.height);
+        canvas.setDimensions({ width: Math.round(pronta.cena.width * escala), height: Math.round(pronta.cena.height * escala) });
+        canvas.backgroundImage = new FabricImage(pronta.cena, { scaleX: escala, scaleY: escala, selectable: false, evented: false });
         posicionarLogo();
         canvas.requestRenderAll();
       } catch {
-        toast.error("Não foi possível abrir a foto do produto.");
-      } finally {
-        if (!cancelado) setCarregandoFoto(false);
+        if (!cancelado) toast.error("Não foi possível abrir a foto do produto.");
       }
-    })();
+    });
     return () => { cancelado = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, foto]);
 
-  /** Recoloca a logo na tela a partir da posição em % (após trocar foto/tamanho). */
+  /** Recoloca a logo na tela a partir da posição em % (após trocar foto/tamanho/arte). */
   const posicionarLogo = () => {
     const canvas = fabricRef.current;
     const obj = logoObjRef.current;
     if (!canvas || !obj) return;
-    const p = posicaoRef.current;
+    const p = (posicaoRef.current ??= posicaoPadrao());
     const s = ((p.wPct / 100) * canvas.getWidth()) / (obj.width || 1);
     obj.set({ left: (p.xPct / 100) * canvas.getWidth(), top: (p.yPct / 100) * canvas.getHeight(), scaleX: s, scaleY: s, angle: p.angulo });
     obj.setCoords();
   };
 
-  // ── Logo enviada: carrega (já sem fundo) e coloca/atualiza na tela.
+  // ── Logo: prévia (tamanho cheio, pro conta-gotas) e versão justa (vai pro produto).
   const opcaoAtual = opcoes.find((o) => o.id === escolha);
   const bitmapAtual = edicoes[edicoes.length - 1] ?? opcaoAtual?.bitmap ?? null;
-  // Prévia (tamanho cheio, pro conta-gotas) e versão justa (vai pro produto).
-  const { previaLogo, logoAtual } = useMemo(() => {
-    if (!bitmapAtual) return { previaLogo: null, logoAtual: null };
-    const previa = edicoes.length ? bitmapParaDataUrl(bitmapAtual) : opcaoAtual!.url;
-    return { previaLogo: previa, logoAtual: bitmapParaDataUrl(recortarVazio(bitmapAtual)) };
-  }, [bitmapAtual, edicoes.length, opcaoAtual]);
+  const [previaLogo, setPreviaLogo] = useState<string | null>(null);
+  const [logoAtual, setLogoAtual] = useState<string | null>(null);
+  useEffect(() => {
+    if (!bitmapAtual) { setPreviaLogo(null); setLogoAtual(null); return; }
+    let cancelado = false;
+    emCarga(async () => {
+      const previa = edicoes.length ? await bitmapParaUrl(bitmapAtual) : opcaoAtual!.url;
+      const justa = await bitmapParaUrl(recortarVazio(bitmapAtual));
+      if (cancelado) return;
+      setPreviaLogo(previa);
+      setLogoAtual(justa);
+    });
+    return () => { cancelado = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bitmapAtual]);
+
   useEffect(() => {
     if (!open || !logoAtual) return;
     let cancelado = false;
@@ -175,6 +253,9 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
           borderColor: "#4F46E5",
           borderDashArray: [4, 3],
           lockScalingFlip: true,
+          // Gruda em 0/90/180/270 quando passa perto.
+          snapAngle: 90,
+          snapThreshold: 7,
         });
         obj.setControlsVisibility({ mt: false, mb: false, ml: false, mr: false });
         logoObjRef.current = obj;
@@ -196,20 +277,21 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
       obj.setElement(logo);
       obj.set({ opacity: 1, globalCompositeOperation: "source-over" });
     } else {
-      const fotoImg = fotoImgRef.current;
+      const cena = cenaRef.current;
       let fundoClaro = false;
-      if (fotoImg) {
+      if (cena) {
         const r = obj.getBoundingRect();
-        const k = fotoImg.naturalWidth / canvas.getWidth();
-        fundoClaro = luminanciaRegiao(fotoImg, r.left * k, r.top * k, r.width * k, r.height * k) > 150;
+        const k = cena.width / canvas.getWidth();
+        fundoClaro = luminanciaRegiao(cena, r.left * k, r.top * k, r.width * k, r.height * k) > 150;
       }
-      const a = aplicarAcabamento(logo, tecnica, material, cor, fundoClaro);
+      const a = aplicarAcabamento(logo, { tecnica, material, cor, fundoClaro, verniz });
       obj.setElement(a.imagem);
       obj.set({ opacity: a.opacidade, globalCompositeOperation: a.mescla });
     }
     posicionarLogo();
     canvas.requestRenderAll();
-  }, [etapa, tecnica, material, cor, versao]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etapa, tecnica, material, cor, verniz, versao]);
 
   const enviarArquivo = async (file: File | undefined) => {
     if (!file) return;
@@ -221,39 +303,39 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
       toast.error(`A logo deve ter até ${MAX_MB} MB.`);
       return;
     }
-    setProcessando(true);
-    try {
-      const png = await lerLogo(file);
-      // Deixa o spinner aparecer antes do processamento (roda na thread principal).
-      await new Promise((r) => setTimeout(r, 30));
-      const bm = bitmapDeImagem(await carregarImagem(png, false));
-      const novas = gerarOpcoesFundo(bm).map((o) => ({ ...o, url: bitmapParaDataUrl(o.bitmap) }));
-      // Logo nova começa centralizada no tamanho padrão.
-      const canvas = fabricRef.current;
-      if (logoObjRef.current && canvas) {
-        canvas.remove(logoObjRef.current);
-        logoObjRef.current = null;
+    await emCarga(async () => {
+      try {
+        const png = await lerLogo(file);
+        const bm = bitmapDeImagem(await carregarImagem(png, false));
+        const ops = await opcoesFundoAsync(bm);
+        const novas = await Promise.all(ops.map(async (o) => ({ ...o, url: await bitmapParaUrl(o.bitmap) })));
+        // Logo nova começa no centro do produto, no tamanho padrão.
+        const canvas = fabricRef.current;
+        if (logoObjRef.current && canvas) {
+          canvas.remove(logoObjRef.current);
+          logoObjRef.current = null;
+        }
+        posicaoRef.current = null;
+        setOpcoes(novas);
+        setEscolha(novas[0].id);
+        setEdicoes([]);
+        setCor({ tipo: "original" });
+      } catch {
+        toast.error("Não foi possível ler essa imagem. Tente outro arquivo.");
       }
-      posicaoRef.current = POSICAO_PADRAO;
-      setOpcoes(novas);
-      setEscolha(novas[0].id);
-      setEdicoes([]);
-      setCor({ tipo: "original" });
-    } catch {
-      toast.error("Não foi possível ler essa imagem. Tente outro arquivo.");
-    } finally {
-      setProcessando(false);
-    }
+    });
   };
 
-  /** Conta-gotas: o clique na prévia apaga a área contínua daquela cor. */
+  /** Conta-gotas: o clique na prévia apaga aquela cor da arte. */
   const apagarClique = (e: MouseEvent<HTMLImageElement>) => {
-    if (!bitmapAtual) return;
+    if (!bitmapAtual || ocupado) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * bitmapAtual.w;
     const y = ((e.clientY - r.top) / r.height) * bitmapAtual.h;
-    const novo = apagarNoPonto(bitmapAtual, x, y);
-    if (novo) setEdicoes((ed) => [...ed, novo]);
+    emCarga(async () => {
+      const novo = await apagarNoPontoAsync(bitmapAtual, x, y);
+      if (novo) setEdicoes((ed) => [...ed, novo]);
+    });
   };
 
   const escolherOpcao = (id: string) => {
@@ -261,13 +343,17 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     setEdicoes([]);
   };
 
-  const girar = () => {
+  const girar = (delta: number) => {
     const canvas = fabricRef.current;
     const obj = logoObjRef.current;
     if (!canvas || !obj) return;
-    obj.rotate(((obj.angle || 0) + 90) % 360);
+    // Encaixa no múltiplo de 90 mais próximo na direção do clique.
+    const atual = normalizarAngulo(obj.angle || 0);
+    const novo = normalizarAngulo(delta > 0 ? Math.floor(atual / 90) * 90 + 90 : Math.ceil(atual / 90) * 90 - 90);
+    obj.rotate(novo);
     obj.setCoords();
-    posicaoRef.current = { ...posicaoRef.current, angulo: obj.angle || 0 };
+    if (posicaoRef.current) posicaoRef.current = { ...posicaoRef.current, angulo: novo };
+    setAngulo(novo);
     canvas.requestRenderAll();
   };
 
@@ -276,7 +362,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     if (canvas && logoObjRef.current) canvas.remove(logoObjRef.current);
     logoObjRef.current = null;
     logoImgRef.current = null;
-    posicaoRef.current = POSICAO_PADRAO;
+    posicaoRef.current = null;
     setOpcoes([]);
     setEscolha("");
     setEdicoes([]);
@@ -285,12 +371,12 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
 
   const baixar = () => {
     const canvas = fabricRef.current;
-    const foto = fotoImgRef.current;
-    if (!canvas || !foto) return;
+    const cena = cenaRef.current;
+    if (!canvas || !cena) return;
     try {
       canvas.discardActiveObject();
       canvas.requestRenderAll();
-      const mult = Math.min(3, Math.max(1, foto.naturalWidth / canvas.getWidth()));
+      const mult = Math.min(3, Math.max(1, cena.width / canvas.getWidth()));
       const url = canvas.toDataURL({ format: "png", multiplier: mult });
       const a = document.createElement("a");
       a.href = url;
@@ -333,17 +419,16 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
               <canvas ref={montarCanvas} />
               {selecionada && etapa === 1 && logoAtual && (
                 <div className="absolute top-2 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full bg-white/95 border border-border shadow-sm px-1.5 py-1">
-                  <button type="button" onClick={girar} className="p-1.5 rounded-full hover:bg-secondary" title="Girar 90°"><RotateCw className="w-3.5 h-3.5" /></button>
+                  <button type="button" onClick={() => girar(-90)} className="p-1.5 rounded-full hover:bg-secondary" title="Girar para a esquerda (90°)"><RotateCcw className="w-3.5 h-3.5" /></button>
+                  <span className={`min-w-[2.75rem] text-center text-xs font-semibold tabular-nums ${angulo % 90 === 0 ? "text-indigo-600" : "text-foreground"}`}>{angulo}°</span>
+                  <button type="button" onClick={() => girar(90)} className="p-1.5 rounded-full hover:bg-secondary" title="Girar para a direita (90°)"><RotateCw className="w-3.5 h-3.5" /></button>
+                  <span className="w-px h-4 bg-border mx-0.5" />
                   <button type="button" onClick={removerLogo} className="p-1.5 rounded-full hover:bg-secondary" title="Remover logo"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               )}
             </div>
-            {(carregandoFoto || processando) && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/60">
-                <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-              </div>
-            )}
-            {!logoAtual && !carregandoFoto && (
+            <Carregando ativo={ocupado > 0} />
+            {!logoAtual && !ocupado && (
               <button
                 type="button"
                 onClick={() => inputRef.current?.click()}
@@ -368,7 +453,8 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                 <Secao titulo="Seu logotipo">
                   {previaLogo ? (
                     <>
-                      <div className="rounded-xl border border-border bg-[repeating-conic-gradient(#b8bfc9_0%_25%,#d5dae1_0%_50%)] bg-[length:14px_14px] h-40 flex items-center justify-center p-2">
+                      <div className="relative rounded-xl overflow-hidden border border-border bg-[repeating-conic-gradient(#b8bfc9_0%_25%,#d5dae1_0%_50%)] bg-[length:14px_14px] h-40 flex items-center justify-center p-2">
+                        <Carregando ativo={ocupado > 0} />
                         <img
                           src={previaLogo}
                           alt="Sua logo"
@@ -378,7 +464,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                         />
                       </div>
                       <p className="flex items-center gap-1.5 text-xs text-muted-foreground mt-2">
-                        <Pipette className="w-3.5 h-3.5 shrink-0" /> Sobrou fundo? Clique nele na imagem acima para apagar.
+                        <Pipette className="w-3.5 h-3.5 shrink-0" /> Sobrou fundo (ou miolo de letra)? Clique nele acima: some aquela cor da logo toda.
                       </p>
                       <div className="flex gap-2 mt-2">
                         <button type="button" onClick={() => setEdicoes((ed) => ed.slice(0, -1))} disabled={!edicoes.length} className="flex-1 rounded-lg border border-border px-2 py-1.5 text-xs font-medium flex items-center justify-center gap-1 hover:bg-secondary disabled:opacity-40">
@@ -471,6 +557,15 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                       </button>
                     ))}
                   </div>
+                  {tecnica === "dtf_uv" && (
+                    <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 cursor-pointer hover:bg-secondary/60">
+                      <span>
+                        <span className="block text-sm font-medium">Com verniz</span>
+                        <span className="block text-[11px] text-muted-foreground">Camada de brilho com leve relevo por cima da impressão.</span>
+                      </span>
+                      <input type="checkbox" checked={verniz} onChange={(e) => setVerniz(e.target.checked)} className="w-4 h-4 accent-indigo-600" />
+                    </label>
+                  )}
                 </Secao>
 
                 <Secao titulo="Cor da gravação">
@@ -519,7 +614,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                 <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-secondary">Cancelar</button>
                 <button
                   type="button"
-                  disabled={!logoAtual || processando}
+                  disabled={!logoAtual || ocupado > 0}
                   onClick={() => setEtapa(2)}
                   className="rounded-xl bg-slate-900 text-white px-5 py-2.5 text-sm font-semibold flex items-center gap-2 disabled:opacity-40 hover:bg-slate-800"
                 >
@@ -553,11 +648,23 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
 }
 
 function textoCorLaser(m: Material) {
-  if (m === "madeira" || m === "papel") return "marrom queimado";
-  if (m === "couro") return "marrom escuro, em baixo-relevo";
-  if (m === "vidro") return "branco fosco, jateado";
-  if (m === "metal") return "prateado do metal, ou escuro no inox sem pintura";
+  if (m === "madeira") return "marrom queimado";
+  if (m === "metal") return "prata do inox que aparece por baixo da pintura";
   return "tom do material";
+}
+
+/** "Carregando" discreto: véu leve + pílula, com atraso pra não piscar em tarefa rápida. */
+function Carregando({ ativo }: { ativo: boolean }) {
+  return (
+    <div
+      aria-hidden={!ativo}
+      className={`absolute inset-0 z-10 flex items-center justify-center bg-white/45 backdrop-blur-[1px] transition-opacity duration-300 ${ativo ? "opacity-100 delay-150" : "opacity-0 pointer-events-none"}`}
+    >
+      <span className="flex items-center gap-2 rounded-full bg-white/95 border border-border shadow-sm px-3.5 py-1.5 text-xs font-medium text-muted-foreground">
+        <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" /> Processando…
+      </span>
+    </div>
+  );
 }
 
 function Passo({ n, ativo, feito, texto }: { n: number; ativo: boolean; feito: boolean; texto: string }) {

@@ -810,7 +810,7 @@ const ProductDetail = () => {
             <PersonalizarLogoDialog
               open={personalizarAberto}
               onOpenChange={setPersonalizarAberto}
-              produto={{ nome: product.nome, descricao: product.descricao, categoria: product.categoria }}
+              produto={{ nome: product.nome, descricao: product.descricao, categoria: product.categoria_manual || product.categoria }}
               fotos={allImages}
               fotoInicial={displayedMain}
               onAdicionarOrcamento={handleAddToCart}

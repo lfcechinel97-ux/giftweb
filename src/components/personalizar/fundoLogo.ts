@@ -22,15 +22,15 @@ const distCor = (p: Uint8ClampedArray, idx: number, ref: Rgb) => {
 
 const vazio = (bm: Bitmap, idx: number) => bm.data[idx * 4 + 3] < ALFA_VAZIO;
 
-function vizinhos(idx: number, w: number, h: number): number[] {
+/** Chama `f` para os 4 vizinhos; para se `f` devolver true. Sem alocar
+ * array por pixel (a logo chega a 1,4 mi de pixels). */
+function cadaVizinho(idx: number, w: number, h: number, f: (v: number) => boolean | void): boolean {
   const x = idx % w;
-  const y = (idx - x) / w;
-  const v: number[] = [];
-  if (x > 0) v.push(idx - 1);
-  if (x < w - 1) v.push(idx + 1);
-  if (y > 0) v.push(idx - w);
-  if (y < h - 1) v.push(idx + w);
-  return v;
+  if (x > 0 && f(idx - 1)) return true;
+  if (x < w - 1 && f(idx + 1)) return true;
+  if (idx >= w && f(idx - w)) return true;
+  if (idx < (h - 1) * w && f(idx + w)) return true;
+  return false;
 }
 
 function corMediana(bm: Bitmap, idxs: number[]): Rgb {
@@ -48,12 +48,10 @@ function inundar(bm: Bitmap, sementes: number[], ref: Rgb, tol: number): Uint8Ar
   for (const s of sementes) {
     if (!marca[s] && !vazio(bm, s) && distCor(bm.data, s, ref) < tol) { marca[s] = 1; fila.push(s); }
   }
-  while (fila.length) {
-    const idx = fila.pop()!;
-    for (const v of vizinhos(idx, bm.w, bm.h)) {
-      if (!marca[v] && !vazio(bm, v) && distCor(bm.data, v, ref) < tol) { marca[v] = 1; fila.push(v); }
-    }
-  }
+  const visitar = (v: number) => {
+    if (!marca[v] && !vazio(bm, v) && distCor(bm.data, v, ref) < tol) { marca[v] = 1; fila.push(v); }
+  };
+  while (fila.length) cadaVizinho(fila.pop()!, bm.w, bm.h, visitar);
   return marca;
 }
 
@@ -75,9 +73,9 @@ function faixaEmVolta(m: Uint8Array, w: number, h: number): Uint8Array {
   let atual = m;
   for (let passo = 0; passo < 2; passo++) {
     const prox = new Uint8Array(atual);
+    const marcado = (v: number) => atual[v] === 1;
     for (let i = 0; i < atual.length; i++) {
-      if (atual[i]) continue;
-      for (const v of vizinhos(i, w, h)) if (atual[v]) { prox[i] = 1; break; }
+      if (!atual[i] && cadaVizinho(i, w, h, marcado)) prox[i] = 1;
     }
     atual = prox;
   }
@@ -120,11 +118,12 @@ function borda(w: number, h: number): number[] {
 function contornoExterno(bm: Bitmap): number[] {
   const { w, h } = bm;
   const c: number[] = [];
+  const ehVazio = (v: number) => vazio(bm, v);
   for (let i = 0; i < w * h; i++) {
     if (vazio(bm, i)) continue;
     const x = i % w;
     const y = (i - x) / w;
-    if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || vizinhos(i, w, h).some((v) => vazio(bm, v))) c.push(i);
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || cadaVizinho(i, w, h, ehVazio)) c.push(i);
   }
   return c;
 }
@@ -146,10 +145,70 @@ function semPlaca(bm: Bitmap, tol: number): { bitmap: Bitmap; ref: Rgb } | null 
   const nPlaca = contar(placa);
   const resto = total - nPlaca;
   if (nPlaca < total * 0.2 || resto < bm.w * bm.h * 0.003 || resto > total * 0.95) return null;
+  if (!formaDePlaca(placa, bm.w, bm.h, nPlaca)) return null;
   // Dentro da placa, a mesma cor em vãos fechados (miolo do "O" etc.) também é placa.
   const mesmaCor = todosDaCor(bm, ref, tol);
   for (let i = 0; i < placa.length; i++) if (mesmaCor[i]) placa[i] = 1;
   return { bitmap: apagar(bm, placa, ref, tol), ref };
+}
+
+/**
+ * Placa de verdade é UMA peça "cheia" (quadrado, círculo, retângulo
+ * arredondado). Uma palavra com miolos (várias letras) ou um "O" fino não é
+ * -- sem isso a letra virava "placa" e o miolo virava "marca".
+ */
+function formaDePlaca(placa: Uint8Array, w: number, h: number, nPlaca: number): boolean {
+  // 1) uma peça só: o maior pedaço tem quase tudo
+  const visto = new Uint8Array(w * h);
+  let maior = 0;
+  const fila: number[] = [];
+  const entrar = (v: number) => { if (placa[v] && !visto[v]) { visto[v] = 1; fila.push(v); } };
+  for (let i = 0; i < w * h; i++) {
+    if (!placa[i] || visto[i]) continue;
+    visto[i] = 1;
+    fila.push(i);
+    let n = 0;
+    while (fila.length) { n++; cadaVizinho(fila.pop()!, w, h, entrar); }
+    if (n > maior) maior = n;
+  }
+  if (maior < nPlaca * 0.9) return false;
+
+  // 2) cheia: preenchendo os buracos, ocupa boa parte do próprio retângulo
+  // (quadrado ~100%, círculo ~79%) e a "parede" é grossa (não é um anel fino).
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let i = 0; i < w * h; i++) {
+    if (!placa[i]) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const fora = new Uint8Array(bw * bh);
+  const fila2: number[] = [];
+  const local = (x: number, y: number) => (y - y0) * bw + (x - x0);
+  const entrarFora = (x: number, y: number) => {
+    const l = local(x, y);
+    if (!fora[l] && !placa[y * w + x]) { fora[l] = 1; fila2.push(l); }
+  };
+  for (let x = x0; x <= x1; x++) { entrarFora(x, y0); entrarFora(x, y1); }
+  for (let y = y0; y <= y1; y++) { entrarFora(x0, y); entrarFora(x1, y); }
+  while (fila2.length) {
+    const l = fila2.pop()!;
+    const x = (l % bw) + x0;
+    const y = Math.floor(l / bw) + y0;
+    if (x > x0) entrarFora(x - 1, y);
+    if (x < x1) entrarFora(x + 1, y);
+    if (y > y0) entrarFora(x, y - 1);
+    if (y < y1) entrarFora(x, y + 1);
+  }
+  const cheia = bw * bh - contar(fora);
+  if (cheia < bw * bh * 0.7) return false;
+  // Parede grossa: a placa cobre boa parte da forma cheia (o miolo não é quase tudo).
+  return nPlaca > cheia * 0.45;
 }
 
 /** Diferença relevante de pixels visíveis entre duas versões? */
@@ -178,8 +237,15 @@ export function gerarOpcoesFundo(original: Bitmap, tol = TOLERANCIA): OpcaoFundo
         const todos = todosDaCor(anterior, ref, tol);
         for (let i = 0; i < todos.length; i++) if (fundo[i]) todos[i] = 1;
         const miolo = apagar(anterior, todos, ref, tol);
-        opcoes.push({ id: "fundo", nome: "Sem fundo", bitmap: base });
-        if (difere(base, miolo)) opcoes.push({ id: "miolo", nome: "Sem fundo, inclusive dentro das letras", bitmap: miolo });
+        // Padrão: tira o fundo também de dentro das letras (miolo do "O", "A",
+        // vãos entre partes da marca) -- é o caso comum. Quem tem texto da
+        // mesma cor do fundo dentro da arte escolhe "só por fora".
+        if (difere(base, miolo)) {
+          opcoes.push({ id: "fundo", nome: "Sem fundo", bitmap: miolo });
+          opcoes.push({ id: "contorno", nome: "Sem fundo só por fora (mantém o de dentro)", bitmap: base });
+        } else {
+          opcoes.push({ id: "fundo", nome: "Sem fundo", bitmap: base });
+        }
         break;
       }
       semente = contornoExterno(base);
@@ -195,14 +261,27 @@ export function gerarOpcoesFundo(original: Bitmap, tol = TOLERANCIA): OpcaoFundo
   return opcoes;
 }
 
-/** Conta-gotas: apaga a área contínua da cor clicada (x, y em px da logo). */
+/** Conta-gotas: apaga a cor clicada (x, y em px da logo) da arte inteira --
+ * um clique limpa todos os miolos de letra daquela cor de uma vez. */
 export function apagarNoPonto(bm: Bitmap, x: number, y: number, tol = TOLERANCIA): Bitmap | null {
   const idx = Math.floor(y) * bm.w + Math.floor(x);
   if (idx < 0 || idx >= bm.w * bm.h || vazio(bm, idx)) return null;
   const o = idx * 4;
   const ref: Rgb = [bm.data[o], bm.data[o + 1], bm.data[o + 2]];
-  const area = inundar(bm, [idx], ref, tol);
-  return apagar(bm, area, ref, tol);
+  return apagar(bm, todosDaCor(bm, ref, tol), ref, tol);
+}
+
+/**
+ * Foto de produto do fornecedor (fundo branco/cinza claro) -> produto
+ * recortado, justo, pronto pra pôr no cenário. Tolerância menor que a da
+ * logo pra não "comer" a borda de produto branco.
+ */
+export function recortarProduto(foto: Bitmap, tol = 34): Bitmap {
+  const b = borda(foto.w, foto.h);
+  if (b.filter((i) => vazio(foto, i)).length > b.length * 0.5) return recortarVazio(foto);
+  const ref = corMediana(foto, b);
+  const fundo = inundar(foto, b, ref, tol);
+  return recortarVazio(apagar(foto, fundo, ref, tol));
 }
 
 /** Recorta o vazio em volta (a caixa de seleção fica justa na arte). */

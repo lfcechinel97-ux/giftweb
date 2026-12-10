@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apagarNoPonto, gerarOpcoesFundo, type Bitmap } from "./fundoLogo";
+import { apagarNoPonto, gerarOpcoesFundo, recortarProduto, type Bitmap } from "./fundoLogo";
 
 type Rgba = [number, number, number, number];
 const BRANCO: Rgba = [255, 255, 255, 255];
@@ -31,8 +31,8 @@ describe("gerarOpcoesFundo", () => {
     expect(visivel(placa, 25, 25)).toBe(false); // placa saiu
     expect(visivel(placa, 50, 50)).toBe(true); // a marca ficou
     expect(cor(placa, 50, 50)).toEqual(BRANCO);
-    // "Sem fundo" mantém a placa e a letra
-    const fundo = ops.find((o) => o.id === "fundo")!.bitmap;
+    // "Só por fora" mantém a placa e a letra
+    const fundo = ops.find((o) => o.id === "contorno")!.bitmap;
     expect(visivel(fundo, 5, 5)).toBe(false);
     expect(visivel(fundo, 25, 25)).toBe(true);
     expect(visivel(fundo, 50, 50)).toBe(true);
@@ -56,6 +56,19 @@ describe("gerarOpcoesFundo", () => {
     expect(visivel(ops[0].bitmap, 150, 150)).toBe(true);
   });
 
+  it("por padrão tira o fundo de dentro das letras (miolo do O)", () => {
+    // "O" vermelho fino (anel) com miolo branco fechado + outra letra ao lado
+    const img = imagem(120, 100, BRANCO, [[20, 20, 80, 80, VERMELHO], [30, 30, 70, 70, BRANCO], [90, 20, 100, 80, VERMELHO]]);
+    const ops = gerarOpcoesFundo(img);
+    expect(ops[0].id).not.toBe("placa");
+    const padrao = ops.find((o) => o.id === "fundo")!.bitmap;
+    expect(visivel(padrao, 50, 50)).toBe(false); // miolo saiu
+    expect(visivel(padrao, 22, 22)).toBe(true); // letra ficou
+    expect(visivel(padrao, 95, 50)).toBe(true);
+    const soFora = ops.find((o) => o.id === "contorno")!.bitmap;
+    expect(visivel(soFora, 50, 50)).toBe(true);
+  });
+
   it("sempre oferece a imagem como enviada", () => {
     const ops = gerarOpcoesFundo(imagem(20, 20, BRANCO, []));
     expect(ops[ops.length - 1].id).toBe("original");
@@ -63,11 +76,21 @@ describe("gerarOpcoesFundo", () => {
 });
 
 describe("apagarNoPonto", () => {
-  it("apaga só a área contínua clicada", () => {
-    const img = imagem(60, 20, BRANCO, [[5, 5, 15, 15, PRETO], [40, 5, 50, 15, PRETO]]);
+  it("apaga a cor clicada em todos os lugares, e só ela", () => {
+    const img = imagem(60, 20, BRANCO, [[5, 5, 15, 15, PRETO], [40, 5, 50, 15, PRETO], [20, 5, 30, 15, VERMELHO]]);
     const r = apagarNoPonto(img, 10, 10)!;
     expect(visivel(r, 10, 10)).toBe(false);
-    expect(visivel(r, 45, 10)).toBe(true);
+    expect(visivel(r, 45, 10)).toBe(false);
+    expect(visivel(r, 25, 10)).toBe(true);
     expect(visivel(r, 1, 1)).toBe(true);
+  });
+});
+
+describe("recortarProduto", () => {
+  it("tira o fundo branco e recorta justo no produto", () => {
+    const r = recortarProduto(imagem(100, 100, BRANCO, [[30, 10, 70, 90, VERMELHO]]));
+    expect(r.w).toBe(40);
+    expect(r.h).toBe(80);
+    expect(visivel(r, 20, 40)).toBe(true);
   });
 });
