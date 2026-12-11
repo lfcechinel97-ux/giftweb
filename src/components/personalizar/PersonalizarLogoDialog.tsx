@@ -7,7 +7,7 @@ import { bitmapDeImagem, recortarVazio, type Bitmap, type OpcaoFundo } from "./f
 import { apagarNoPontoAsync, opcoesFundoAsync } from "./fundoCliente";
 import { MATERIAIS, TECNICAS_POR_MATERIAL, TECNICAS_PUBLICAS, detectarMaterial, type Material, type TecnicaPublica } from "./materiais";
 import { aplicarAcabamento, carregarImagem, lerLogo, luminanciaRegiao, reduzirComQualidade, type CorGravacao } from "./acabamento";
-import { BASE_PRODUTO, carregarFundo, montarCena } from "./cena";
+import { BASE_PRODUTO, carregarArte, montarCena } from "./cena";
 
 interface Props {
   open: boolean;
@@ -187,7 +187,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, areaEl]);
 
-  // ── Cena: arte de fundo da Gift Web (marca d'água + rodapé com contatos) e a foto do produto no tamanho escolhido.
+  // ── Cena: arte de fundo da Gift Web, assinatura atrás do produto e o produto no tamanho escolhido.
   useEffect(() => {
     if (!open || !foto) return;
     let cancelado = false;
@@ -197,9 +197,9 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
         img = await emCarga(() => lerFotoProduto(foto));
         fotosCache.current.set(foto, img);
       }
-      const fundo = await carregarFundo();
+      const arte = await carregarArte();
       if (cancelado) return;
-      const { cena, produto: caixa } = montarCena(img, fundo, tamanhoProduto);
+      const { cena, produto: caixa } = montarCena(img, arte, tamanhoProduto);
       cenaRef.current = cena;
       produtoRef.current = caixa;
       ajustarCanvas();
