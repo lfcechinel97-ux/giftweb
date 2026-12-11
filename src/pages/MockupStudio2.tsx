@@ -34,6 +34,22 @@ export default function MockupStudio2() {
     },
     staleTime: 60 * 1000,
   });
+  // Descrição e categoria manual do produto escolhido: o simulador usa as duas
+  // (como no site) para detectar o material e sugerir as técnicas.
+  const { data: extra } = useQuery({
+    queryKey: ["mockup2", "produto-extra", produto?.id],
+    enabled: !!produto,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("products_cache")
+        .select("descricao,categoria_manual")
+        .eq("id", produto!.id)
+        .maybeSingle();
+      return data;
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+
   const { recentes, carregando } = useProdutosRecentes(ranking?.recentes ?? [], carregandoRanking);
 
   const registrarUso = async () => {
@@ -79,7 +95,7 @@ export default function MockupStudio2() {
         <PersonalizarLogoDialog
           open
           onOpenChange={(v) => { if (!v) setProduto(null); }}
-          produto={{ nome: produto.nome, categoria: produto.categoria }}
+          produto={{ nome: produto.nome, descricao: extra?.descricao, categoria: extra?.categoria_manual || produto.categoria }}
           fotos={produto.visoes.map((v) => v.fotoUrl)}
           onBaixou={() => void registrarUso()}
         />
