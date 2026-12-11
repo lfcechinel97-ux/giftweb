@@ -4,9 +4,10 @@ import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Pipette, Undo2
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { bitmapDeImagem, recortarVazio, type Bitmap, type OpcaoFundo } from "./fundoLogo";
-import { apagarNoPontoAsync, opcoesFundoAsync, recortarProdutoAsync } from "./fundoCliente";
+import { apagarNoPontoAsync, opcoesFundoAsync } from "./fundoCliente";
 import { MATERIAIS, TECNICAS_POR_MATERIAL, TECNICAS_PUBLICAS, detectarMaterial, type Material, type TecnicaPublica } from "./materiais";
-import { BASE_PRODUTO, CENARIO_URL, aplicarAcabamento, carregarImagem, lerLogo, luminanciaRegiao, montarCena, reduzirComQualidade, type CorGravacao } from "./acabamento";
+import { aplicarAcabamento, carregarImagem, lerLogo, luminanciaRegiao, reduzirComQualidade, type CorGravacao } from "./acabamento";
+import { BASE_PRODUTO, carregarMarca, montarCena } from "./cena";
 
 interface Props {
   open: boolean;
@@ -23,7 +24,6 @@ interface Posicao { xPct: number; yPct: number; wPct: number; angulo: number }
 /** Onde o produto ficou na cena, em %. */
 interface Caixa { xPct: number; yPct: number; wPct: number; hPct: number }
 
-const MAX_MB = 25;
 const CORES_RAPIDAS: { id: string; nome: string; hex?: string }[] = [
   { id: "original", nome: "Original" },
   { id: "#FFFFFF", nome: "Branco", hex: "#FFFFFF" },
@@ -39,32 +39,8 @@ function bitmapParaUrl(bm: Bitmap): Promise<string> {
   return new Promise((ok, falha) => c.toBlob((b) => (b ? ok(URL.createObjectURL(b)) : falha(new Error("PNG"))), "image/png"));
 }
 
-function bitmapParaCanvas(bm: Bitmap): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = bm.w;
-  c.height = bm.h;
-  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(bm.data), bm.w, bm.h), 0, 0);
-  return c;
-}
-
-/** Foto do produto reduzida (máx. 1000px) e em bitmap; null se o servidor não deixar ler os pixels. */
-async function lerFotoProduto(url: string): Promise<{ img: HTMLImageElement; bm: Bitmap | null }> {
-  try {
-    const img = await carregarImagem(url);
-    const escala = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement("canvas");
-    c.width = Math.round(img.naturalWidth * escala);
-    c.height = Math.round(img.naturalHeight * escala);
-    const ctx = c.getContext("2d", { willReadFrequently: true })!;
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    return { img, bm: { w: c.width, h: c.height, data: ctx.getImageData(0, 0, c.width, c.height).data } };
-  } catch {
-    return { img: await carregarImagem(url, false), bm: null };
-  }
-}
-
-let cenarioCache: Promise<HTMLImageElement> | null = null;
-const carregarCenario = () => (cenarioCache ??= carregarImagem(CENARIO_URL, false));
+/** Foto do produto; sem CORS no servidor da foto, carrega assim mesmo (só não dá pra ler os pixels). */
+const lerFotoProduto = (url: string) => carregarImagem(url).catch(() => carregarImagem(url, false));
 
 const normalizarAngulo = (a: number) => ((Math.round(a) % 360) + 360) % 360;
 
@@ -103,8 +79,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   const canvasElRef = useRef<HTMLCanvasElement>(null);
   const fabricRef = useRef<Canvas | null>(null);
   const cenaRef = useRef<HTMLCanvasElement | null>(null);
-  // Produto já recortado por foto (o recorte é o passo pesado; montar a cena é rápido).
-  const recortesCache = useRef(new Map<string, HTMLCanvasElement | HTMLImageElement>());
+  const fotosCache = useRef(new Map<string, HTMLImageElement>());
   const produtoRef = useRef<Caixa | null>(null);
   const logoImgRef = useRef<HTMLImageElement | null>(null);
   const logoObjRef = useRef<FabricImage | null>(null);
@@ -212,23 +187,19 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, areaEl]);
 
-  // ── Cena: cenário da loja + produto sem fundo em cima da mesa, no tamanho escolhido.
+  // ── Cena: fundo branco com marca d'água, foto do produto no tamanho escolhido e rodapé com contatos.
   useEffect(() => {
     if (!open || !foto) return;
     let cancelado = false;
     const aplicar = async () => {
-      let recorte = recortesCache.current.get(foto);
-      if (!recorte) {
-        recorte = await emCarga(async () => {
-          const { img, bm } = await lerFotoProduto(foto);
-          // Sem acesso aos pixels (servidor da foto sem CORS): usa a foto como veio.
-          return bm ? bitmapParaCanvas(await recortarProdutoAsync(bm)) : img;
-        });
-        recortesCache.current.set(foto, recorte);
+      let img = fotosCache.current.get(foto);
+      if (!img) {
+        img = await emCarga(() => lerFotoProduto(foto));
+        fotosCache.current.set(foto, img);
       }
-      const cenario = await carregarCenario();
+      const marca = await carregarMarca();
       if (cancelado) return;
-      const { cena, produto: caixa } = montarCena(cenario, recorte, tamanhoProduto);
+      const { cena, produto: caixa } = montarCena(img, marca, tamanhoProduto);
       cenaRef.current = cena;
       produtoRef.current = caixa;
       ajustarCanvas();
@@ -238,7 +209,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, foto, tamanhoProduto]);
 
-  /** Produto maior/menor: cresce a partir do ponto de apoio na mesa e a logo acompanha. */
+  /** Produto maior/menor: cresce a partir do centro da área do produto e a logo acompanha. */
   const mudarTamanhoProduto = (novo: number) => {
     const razao = novo / tamanhoProdutoRef.current;
     tamanhoProdutoRef.current = novo;
@@ -376,10 +347,6 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
       toast.error("Envie a logo em PNG, JPG, WebP ou SVG.");
       return;
     }
-    if (file.size > MAX_MB * 1024 * 1024) {
-      toast.error(`A logo deve ter até ${MAX_MB} MB.`);
-      return;
-    }
     await emCarga(async () => {
       try {
         const png = await lerLogo(file);
@@ -454,7 +421,8 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     if (!canvas || !cena) return;
     try {
       canvas.discardActiveObject();
-      const mult = Math.min(3, Math.max(1, cena.width / canvas.getWidth()));
+      // Sempre na resolução da cena (1200x1400), seja qual for o tamanho da tela.
+      const mult = Math.max(1, cena.width / canvas.getWidth());
       // Logo na resolução do arquivo final (a da tela ficaria borrada ampliada).
       const p = posicaoRef.current ?? posicaoPadrao();
       renderizarLogo((p.wPct / 100) * canvas.getWidth() * mult);
@@ -569,7 +537,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                       <ImageUp className="w-5 h-5" /> Enviar minha logo
                     </button>
                   )}
-                  <p className="text-xs text-muted-foreground mt-2">PNG, JPG, WebP ou SVG · até {MAX_MB} MB · pode ter fundo, a gente tira</p>
+                  <p className="text-xs text-muted-foreground mt-2">PNG, JPG, WebP ou SVG · pode ter fundo, a gente tira</p>
                 </Secao>
 
                 {opcoes.length > 1 && (
