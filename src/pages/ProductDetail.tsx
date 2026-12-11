@@ -26,6 +26,8 @@ import TabelaFaixas from "@/components/TabelaFaixas";
 
 import { enviarImagemPublica } from "@/components/personalizar/amostraVirtual";
 import { protecaoContainer, usePrintBloqueado } from "@/components/personalizar/protecaoPrint";
+import { ROTULO_CATEGORIA, ultimaCategoria } from "@/data/categoriasSite";
+import { useEnquadramento } from "@/hooks/useEnquadramento";
 
 /** "PRETO" -> "Preto", no mesmo jeito do nome do produto. */
 const corLegivel = (cor: string | null | undefined) => nomeProduto(cor ?? "");
@@ -183,6 +185,7 @@ const ProductDetail = () => {
 
   // Thumbnail images = all except the active main (shown below main image)
   const [displayedMain, setDisplayedMain] = useState('');
+  const enquadramento = useEnquadramento(displayedMain);
   useEffect(() => {
     setDisplayedMain(mainImage);
     setActiveImg(0);
@@ -366,6 +369,15 @@ const ProductDetail = () => {
   const canonicalSlug = product.slug;
   const canonicalUrl = `${SITE_URL}/produto/${canonicalSlug}`;
   const categorySlug = product.categoria || "outros";
+  // Breadcrumb volta para a categoria em que o cliente estava; sem histórico,
+  // vai para a categoria do produto (só se ela existir no menu) ou "Produtos".
+  const ultima = ultimaCategoria();
+  const slugProduto = categorySlug.toLowerCase();
+  const categoriaVoltar = ultima
+    ? { label: ultima.rotulo, href: ultima.href }
+    : ROTULO_CATEGORIA[slugProduto]
+      ? { label: ROTULO_CATEGORIA[slugProduto], href: `/categoria/${slugProduto}` }
+      : { label: "Produtos", href: "/produtos" };
 
   return (
     <>
@@ -404,7 +416,7 @@ const ProductDetail = () => {
             <Breadcrumbs
               items={[
                 { label: "Início", href: "/" },
-                { label: categorySlug.charAt(0).toUpperCase() + categorySlug.slice(1), href: `/${categorySlug}` },
+                categoriaVoltar,
                 { label: displayNome },
               ]}
             />
@@ -424,8 +436,13 @@ const ProductDetail = () => {
                     <img
                       src={displayedMain}
                       alt={product.nome}
-                      className="w-full h-full object-contain p-3 md:p-6"
-                      style={{ opacity: isTransitioning ? 0 : 1, transition: 'opacity 0.15s ease' }}
+                      className="w-full h-full object-contain"
+                      style={{
+                        opacity: isTransitioning ? 0 : 1,
+                        // produto ampliado até ~90% do quadrado (sem cortar); sem medida, margem como antes
+                        transform: enquadramento?.transform ?? 'scale(0.9)',
+                        transition: 'opacity 0.15s ease, transform 0.25s ease',
+                      }}
                       onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder-product.webp"; }}
                     />
                   )}
@@ -547,7 +564,7 @@ const ProductDetail = () => {
                 ) : product.cor ? (
                   <div className="flex items-center gap-2">
                     <div className="w-5 h-5 rounded-full border border-border shrink-0" style={{ backgroundColor: getCorHex(product.cor) }} />
-                    <span className="text-foreground text-sm font-medium">{product.cor}</span>
+                    <span className="nome-produto text-foreground text-[15px]">{corLegivel(product.cor)}</span>
                   </div>
                 ) : null}
 

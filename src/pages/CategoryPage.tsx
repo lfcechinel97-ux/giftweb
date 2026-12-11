@@ -10,6 +10,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import ProductCard, { ProductCardSkeleton } from "@/components/ProductCard";
 import CatalogFilters from "@/components/CatalogFilters";
 import CatalogPagination from "@/components/CatalogPagination";
+import { guardarUltimaCategoria, rotuloDoSlug } from "@/data/categoriasSite";
 
 const PAGE_SIZE = 20;
 
@@ -25,7 +26,15 @@ const CategoryPage = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [cores, setCores] = useState<string[]>([]);
-  const [categoryLabel, setCategoryLabel] = useState<string>(category);
+  // Abre já com o nome certo (menu do site); o banco só confirma depois.
+  const [categoryLabel, setCategoryLabel] = useState<string>(() => rotuloDoSlug(category));
+  useEffect(() => { setCategoryLabel(rotuloDoSlug(category)); }, [category]);
+  // guarda a página/filtro atual: o breadcrumb do produto volta exatamente aqui
+  useEffect(() => {
+    if (!category) return;
+    const qs = searchParams.toString();
+    guardarUltimaCategoria(`/categoria/${category}${qs ? `?${qs}` : ""}`, categoryLabel);
+  }, [category, categoryLabel, searchParams]);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCor, setSelectedCor] = useState<string | null>(urlCor || null);
