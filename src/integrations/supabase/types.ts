@@ -959,6 +959,7 @@ export type Database = {
           marca: string | null
           nome: string
           peso: number | null
+          popularidade: number
           preco_base: number | null
           preco_custo: number | null
           preco_custo_manual: boolean
@@ -1001,6 +1002,7 @@ export type Database = {
           marca?: string | null
           nome: string
           peso?: number | null
+          popularidade?: number
           preco_base?: number | null
           preco_custo?: number | null
           preco_custo_manual?: boolean
@@ -1042,6 +1044,7 @@ export type Database = {
           marca?: string | null
           nome?: string
           peso?: number | null
+          popularidade?: number
           preco_base?: number | null
           preco_custo?: number | null
           preco_custo_manual?: boolean
@@ -1056,6 +1059,25 @@ export type Database = {
           updated_at?: string | null
           variantes?: Json | null
           variantes_count?: number | null
+        }
+        Relationships: []
+      }
+      produto_acessos: {
+        Row: {
+          acessos: number
+          codigo_prefixo: string
+          dia: string
+        }
+        ComputedFields: never
+        Insert: {
+          acessos?: number
+          codigo_prefixo: string
+          dia?: string
+        }
+        Update: {
+          acessos?: number
+          codigo_prefixo?: string
+          dia?: string
         }
         Relationships: []
       }
@@ -3126,6 +3148,28 @@ export type Database = {
           },
         ]
       }
+      sistema_produto_orcado: {
+        Row: {
+          group_key: string
+          is_custom: boolean
+          ultimo: string | null
+          vezes: number
+        }
+        ComputedFields: never
+        Insert: {
+          group_key: string
+          is_custom: boolean
+          ultimo?: string | null
+          vezes?: number
+        }
+        Update: {
+          group_key?: string
+          is_custom?: boolean
+          ultimo?: string | null
+          vezes?: number
+        }
+        Relationships: []
+      }
       sistema_produtos_custom: {
         Row: {
           categoria: string | null
@@ -4411,6 +4455,18 @@ export type Database = {
       preco_to_num: { Args: { v: Json }; Returns: number }
       produtos_sem_custo: { Args: { p_resultado: Json }; Returns: Json }
       recalc_estoque_total: { Args: { p_id: string }; Returns: undefined }
+      recalcular_popularidade: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      recalcular_produto_orcado: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      registrar_acesso_produto: {
+        Args: { p_codigo_prefixo: string }
+        Returns: undefined
+      }
       registrar_despacho: { Args: { dados: Json }; Returns: number }
       search_products_by_category: {
         Args: {
@@ -4739,7 +4795,12 @@ export type Database = {
         Returns: string
       }
       sistema_search_products: {
-        Args: { p_page?: number; p_page_size?: number; p_search?: string }
+        Args: {
+          p_ordem?: string
+          p_page?: number
+          p_page_size?: number
+          p_search?: string
+        }
         Returns: Json
       }
       sistema_sem_acento: { Args: { t: string }; Returns: string }
