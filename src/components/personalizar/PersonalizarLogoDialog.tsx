@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Canvas, FabricImage } from "fabric";
+import { Canvas, Control, FabricImage, Point, util } from "fabric";
 import { ArrowLeft, ArrowRight, Check, Pipette, Undo2, Download, ImageUp, Loader2, Minus, Plus, RotateCw, ShoppingCart, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -32,8 +32,118 @@ interface Props {
   onBaixou?: () => void;
 }
 
-/** Posição da logo em % da cena (centro), largura em % e ângulo. */
-interface Posicao { xPct: number; yPct: number; wPct: number; angulo: number }
+/** Corte da logo em fração da arte (0 = sem corte) em cada lado. */
+interface Corte { l: number; t: number; r: number; b: number }
+const SEM_CORTE: Corte = { l: 0, t: 0, r: 0, b: 0 };
+/** Posição da logo em % da cena (centro), largura (da parte visível) em %,
+ *  ângulo livre e o corte feito pelas laterais. */
+interface Posicao { xPct: number; yPct: number; wPct: number; angulo: number; corte: Corte }
+
+const larguraDoElemento = (obj: FabricImage) => {
+  const el = obj.getElement() as HTMLImageElement | HTMLCanvasElement;
+  return el instanceof HTMLImageElement ? el.naturalWidth : el.width;
+};
+const alturaDoElemento = (obj: FabricImage) => {
+  const el = obj.getElement() as HTMLImageElement | HTMLCanvasElement;
+  return el instanceof HTMLImageElement ? el.naturalHeight : el.height;
+};
+
+/** Aplica o corte (em fração) ao elemento atual da logo, que muda de resolução. */
+function aplicarCorte(obj: FabricImage, c: Corte) {
+  const W = larguraDoElemento(obj), H = alturaDoElemento(obj);
+  obj.set({ cropX: c.l * W, cropY: c.t * H, width: Math.max(1, W * (1 - c.l - c.r)), height: Math.max(1, H * (1 - c.t - c.b)) });
+}
+
+function corteAtual(obj: FabricImage): Corte {
+  const W = larguraDoElemento(obj) || 1, H = alturaDoElemento(obj) || 1;
+  const cx = obj.cropX || 0, cy = obj.cropY || 0;
+  return { l: cx / W, t: cy / H, r: Math.max(0, 1 - (cx + (obj.width || W)) / W), b: Math.max(0, 1 - (cy + (obj.height || H)) / H) };
+}
+
+/**
+ * Lateral = cortar (como no Canva): arrastar a borda esconde aquele pedaço
+ * da arte; o lado oposto fica parado. Canto = tamanho (proporção mantida).
+ */
+function acaoCortar(lado: "l" | "r" | "t" | "b") {
+  return (_e: unknown, transform: { target: unknown }, x: number, y: number) => {
+    const obj = transform.target as FabricImage;
+    const W = larguraDoElemento(obj), H = alturaDoElemento(obj);
+    const minimo = 0.06; // não deixa sumir a logo inteira
+    const local = util.transformPoint(new Point(x, y), util.invertTransform(obj.calcTransformMatrix()));
+    const ancora = {
+      l: ["right", "center"], r: ["left", "center"], t: ["center", "bottom"], b: ["center", "top"],
+    }[lado] as ["left" | "right" | "center", "top" | "bottom" | "center"];
+    const fixo = obj.getPointByOrigin(ancora[0], ancora[1]);
+    let cx = obj.cropX || 0, cy = obj.cropY || 0, w = obj.width || W, h = obj.height || H;
+    if (lado === "l") {
+      const d = Math.min(Math.max(local.x + w / 2, -cx), w - W * minimo);
+      cx += d; w -= d;
+    } else if (lado === "r") {
+      w = Math.min(Math.max(local.x + w / 2, W * minimo), W - cx);
+    } else if (lado === "t") {
+      const d = Math.min(Math.max(local.y + h / 2, -cy), h - H * minimo);
+      cy += d; h -= d;
+    } else {
+      h = Math.min(Math.max(local.y + h / 2, H * minimo), H - cy);
+    }
+    obj.set({ cropX: cx, cropY: cy, width: w, height: h });
+    obj.setPositionByOrigin(fixo, ancora[0], ancora[1]);
+    obj.setCoords();
+    return true;
+  };
+}
+
+/** Alças discretas (o padrão do Fabric no toque desenhava quadrados enormes
+ *  em cima da logo): bolinha nos cantos, tracinho nas laterais (cortar) e
+ *  a bolinha de girar em cima. O alvo do dedo continua grande (touchCornerSize). */
+function prepararAlcas(obj: FabricImage) {
+  const desenhar = (tipo: "h" | "v" | "girar" | null) =>
+    (ctx: CanvasRenderingContext2D, left: number, top: number) => {
+      ctx.save();
+      ctx.translate(left, top);
+      ctx.rotate(((obj.angle || 0) * Math.PI) / 180);
+      ctx.fillStyle = tipo === "girar" ? "#FFFFFF" : "#4F46E5";
+      ctx.strokeStyle = tipo === "girar" ? "#4F46E5" : "#FFFFFF";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (tipo === "h" || tipo === "v") {
+        const [w, h] = tipo === "v" ? [7, 20] : [20, 7];
+        ctx.roundRect(-w / 2, -h / 2, w, h, 3.5);
+      } else {
+        ctx.arc(0, 0, tipo === "girar" ? 9 : 6.5, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.stroke();
+      if (tipo === "girar") {
+        // setinha circular
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.2, -Math.PI * 0.15, Math.PI * 1.35);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(4.2 * Math.cos(-Math.PI * 0.15) + 2.6, 4.2 * Math.sin(-Math.PI * 0.15) - 0.4);
+        ctx.lineTo(4.2 * Math.cos(-Math.PI * 0.15), 4.2 * Math.sin(-Math.PI * 0.15));
+        ctx.lineTo(4.2 * Math.cos(-Math.PI * 0.15) + 0.4, 4.2 * Math.sin(-Math.PI * 0.15) + 2.6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+  const lateral: Record<string, "l" | "r" | "t" | "b"> = { ml: "l", mr: "r", mt: "t", mb: "b" };
+  const fora: Record<string, [number, number]> = { ml: [-12, 0], mr: [12, 0], mt: [0, -12], mb: [0, 12], mtr: [0, -34] };
+  obj.controls = Object.fromEntries(
+    Object.entries(obj.controls).map(([k, c]) => {
+      const lado = lateral[k];
+      return [k, new Control({
+        ...c,
+        offsetX: fora[k]?.[0] ?? c.offsetX,
+        offsetY: fora[k]?.[1] ?? c.offsetY,
+        ...(lado ? { actionHandler: acaoCortar(lado) as never, actionName: "cortar", cursorStyle: lado === "l" || lado === "r" ? "ew-resize" : "ns-resize" } : {}),
+        render: desenhar(lado ? (lado === "l" || lado === "r" ? "v" : "h") : k === "mtr" ? "girar" : null),
+      })];
+    }),
+  );
+  obj.setControlsVisibility({ tl: true, tr: true, bl: true, br: true, ml: true, mr: true, mt: true, mb: true, mtr: true });
+}
+
 /** Onde o produto ficou na cena, em %. */
 interface Caixa { xPct: number; yPct: number; wPct: number; hPct: number }
 
@@ -85,8 +195,8 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   const [cor, setCor] = useState<CorGravacao>({ tipo: "original" });
   const [corOutra, setCorOutra] = useState("#8B1A1A");
   const [verniz, setVerniz] = useState(false);
-  const [selecionada, setSelecionada] = useState(false);
   const [angulo, setAngulo] = useState(0);
+  const [cortada, setCortada] = useState(false);
   // Quantas tarefas pesadas estão rodando -- mostra o "carregando" discreto.
   const [ocupado, setOcupado] = useState(0);
   const emCarga = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
@@ -131,8 +241,8 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   /** Posição inicial: centro do produto, largura ~75% dele. */
   const posicaoPadrao = (): Posicao => {
     const p = produtoRef.current;
-    if (!p) return { xPct: 50, yPct: 55, wPct: 20, angulo: 0 };
-    return { xPct: p.xPct + p.wPct / 2, yPct: p.yPct + p.hPct * 0.55, wPct: p.wPct * 0.75, angulo: 0 };
+    if (!p) return { xPct: 50, yPct: 55, wPct: 20, angulo: 0, corte: SEM_CORTE };
+    return { xPct: p.xPct + p.wPct / 2, yPct: p.yPct + p.hPct * 0.55, wPct: p.wPct * 0.75, angulo: 0, corte: SEM_CORTE };
   };
 
   // ── Canvas: cria quando o popup abre (o elemento só existe depois do portal montar).
@@ -154,7 +264,10 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
         yPct: (obj.top! / canvas.getHeight()) * 100,
         wPct: (obj.getScaledWidth() / canvas.getWidth()) * 100,
         angulo: obj.angle || 0,
+        corte: corteAtual(obj),
       };
+      const c = posicaoRef.current.corte;
+      setCortada(c.l + c.t + c.r + c.b > 0.001);
     };
     canvas.on("object:scaling", (e) => {
       const t = e.transform?.target;
@@ -170,7 +283,6 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     });
     const aoSelecionar = () => {
       const obj = canvas.getActiveObject();
-      setSelecionada(!!obj);
       if (obj) setAngulo(normalizarAngulo(obj.angle || 0));
     };
     canvas.on("selection:created", aoSelecionar);
@@ -246,6 +358,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     if (!canvas || !obj) return;
     if (!posicaoRef.current) posicaoRef.current = posicaoPadrao();
     const p = posicaoRef.current;
+    aplicarCorte(obj, p.corte);
     const s = ((p.wPct / 100) * canvas.getWidth()) / (obj.width || 1);
     obj.set({ left: (p.xPct / 100) * canvas.getWidth(), top: (p.yPct / 100) * canvas.getHeight(), scaleX: s, scaleY: s, angle: p.angulo });
     obj.setCoords();
@@ -291,8 +404,8 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
           touchCornerSize: 34,
           objectCaching: false,
         });
-        // Tamanho pelos cantos; giro só pelo botão "Girar" (horizontal/vertical).
-        obj.setControlsVisibility({ mt: false, mb: false, ml: false, mr: false, mtr: false });
+        // Cantos: tamanho. Laterais: cortar. Bolinha de cima: girar livre.
+        prepararAlcas(obj);
         logoObjRef.current = obj;
         canvas.add(obj);
         canvas.setActiveObject(obj);
@@ -312,7 +425,9 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     const obj = logoObjRef.current;
     const logo = logoImgRef.current;
     if (!canvas || !obj || !logo) return;
-    const reduzida = reduzirComQualidade(logo, larguraPx);
+    // larguraPx é a parte visível; com corte, a arte inteira precisa ser maior.
+    const c = posicaoRef.current?.corte ?? SEM_CORTE;
+    const reduzida = reduzirComQualidade(logo, larguraPx / Math.max(0.06, 1 - c.l - c.r));
     if (etapa === 1) {
       obj.setElement(reduzida);
       obj.set({ opacity: 1, globalCompositeOperation: "source-over" });
@@ -362,6 +477,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
           logoObjRef.current = null;
         }
         posicaoRef.current = null;
+        setCortada(false);
         setOpcoes(novas);
         setEscolha(novas[0].id);
         setEdicoes([]);
@@ -389,17 +505,29 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     setEdicoes([]);
   };
 
-  /** Alterna a logo entre horizontal (0°) e vertical (90°). */
+  /** Botão: +90° a cada toque (logo deitada ou de cabeça pra baixo). Ajuste
+   *  fino (1°, 2°...) é pela bolinha de girar em cima da logo. */
   const girar = () => {
     const canvas = fabricRef.current;
     const obj = logoObjRef.current;
     if (!canvas || !obj) return;
-    const novo = normalizarAngulo(obj.angle || 0) === 90 ? 0 : 90;
+    const novo = (normalizarAngulo(obj.angle || 0) + 90) % 360;
     obj.rotate(novo);
     obj.setCoords();
     if (posicaoRef.current) posicaoRef.current = { ...posicaoRef.current, angulo: novo };
     setAngulo(novo);
+    canvas.setActiveObject(obj);
     canvas.requestRenderAll();
+  };
+
+  /** Volta a logo inteira, no mesmo tamanho de antes do corte. */
+  const tirarCorte = () => {
+    const canvas = fabricRef.current;
+    const p = posicaoRef.current;
+    if (!canvas || !p) return;
+    posicaoRef.current = { ...p, wPct: p.wPct / Math.max(0.06, 1 - p.corte.l - p.corte.r), corte: SEM_CORTE };
+    setCortada(false);
+    setVersao((v) => v + 1);
   };
 
   const removerLogo = () => {
@@ -408,6 +536,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     logoObjRef.current = null;
     logoImgRef.current = null;
     posicaoRef.current = null;
+    setCortada(false);
     setOpcoes([]);
     setEscolha("");
     setEdicoes([]);
@@ -471,7 +600,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl w-[calc(100vw-1rem)] h-[calc(100dvh-1rem)] md:h-[min(860px,calc(100dvh-2rem))] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl [&>button:last-child]:hidden">
+      <DialogContent className="z-[130] max-w-6xl w-[calc(100vw-1rem)] h-[calc(100dvh-1rem)] md:h-[min(860px,calc(100dvh-2rem))] p-0 gap-0 flex flex-col overflow-hidden rounded-2xl [&>button:last-child]:hidden">
         {/* Cabeçalho */}
         <div className="flex items-center gap-3 px-4 md:px-6 py-3 border-b border-border">
           <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
@@ -493,7 +622,8 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
 
         {/* Corpo */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-          <div ref={montarArea} className="relative flex-[3] md:flex-1 min-h-0 overflow-hidden bg-slate-50 p-2 sm:p-3 flex items-center justify-center">
+          <div className="relative flex-[3] md:flex-1 min-h-0 flex flex-col bg-slate-50">
+          <div ref={montarArea} className="relative flex-1 min-h-0 overflow-hidden p-2 sm:p-3 flex items-center justify-center">
             <div
               className="relative bg-white rounded-2xl border border-border overflow-hidden"
               {...(modoSite ? protecaoContainer : {})}
@@ -504,20 +634,6 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
               {ocultarAmostra && (
                 <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 p-6 text-center">
                   <p className="text-sm font-medium text-slate-700 max-w-[260px]">Conclua a amostra e adicione ao carrinho para receber a imagem com o seu orçamento.</p>
-                </div>
-              )}
-              {selecionada && logoAtual && !ocultarAmostra && (
-                <div className="absolute top-2 left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-full bg-white/95 border border-border shadow-sm px-1 py-0.5">
-                  <button
-                    type="button"
-                    onClick={girar}
-                    className="h-8 sm:h-7 rounded-full px-3 flex items-center gap-1.5 text-xs font-semibold hover:bg-secondary active:bg-secondary"
-                    title={angulo === 90 ? "Deixar na horizontal" : "Deixar na vertical"}
-                  >
-                    <RotateCw className="w-4 h-4" /> Girar
-                  </button>
-                  <span className="w-px h-4 bg-border mx-0.5" />
-                  <BotaoBarra onClick={removerLogo} titulo="Remover logo"><Trash2 className="w-4 h-4" /></BotaoBarra>
                 </div>
               )}
             </div>
@@ -531,6 +647,39 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                 <ImageUp className="w-4 h-4" /> Enviar minha logo
               </button>
             )}
+          </div>
+          {/* Ajuste da logo embaixo da foto (no celular a tela é pequena). Na logo:
+              cantos = tamanho, laterais = cortar, bolinha de cima = girar livre. */}
+          {logoAtual && !ocultarAmostra && (
+            <div className="shrink-0 flex flex-wrap items-center justify-center gap-2 px-2 pb-2 sm:pb-3">
+              <button
+                type="button"
+                onClick={girar}
+                className="h-10 rounded-full border border-border bg-white px-4 flex items-center gap-1.5 text-sm shadow-sm hover:bg-slate-50 active:bg-slate-100"
+                title="Girar 90°"
+              >
+                <RotateCw className="w-4 h-4" /> Girar 90°{angulo ? <span className="text-xs text-muted-foreground">({angulo}°)</span> : null}
+              </button>
+              {cortada && (
+                <button
+                  type="button"
+                  onClick={tirarCorte}
+                  className="h-10 rounded-full border border-border bg-white px-4 flex items-center gap-1.5 text-sm shadow-sm hover:bg-slate-50 active:bg-slate-100"
+                >
+                  <Undo2 className="w-4 h-4" /> Tirar corte
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={removerLogo}
+                title="Remover logo"
+                aria-label="Remover logo"
+                className="h-10 w-10 rounded-full border border-border bg-white flex items-center justify-center shadow-sm hover:bg-slate-50 active:bg-slate-100"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
           </div>
 
           {/* Painel lateral */}
@@ -561,10 +710,10 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                         <Pipette className="w-3.5 h-3.5 shrink-0" /> Sobrou fundo (ou miolo de letra)? Clique nele acima: some aquela cor da logo toda.
                       </p>
                       <div className="flex gap-2 mt-2">
-                        <button type="button" onClick={() => setEdicoes((ed) => ed.slice(0, -1))} disabled={!edicoes.length} className="flex-1 rounded-lg border border-border px-2 py-1.5 text-xs font-medium flex items-center justify-center gap-1 hover:bg-secondary disabled:opacity-40">
+                        <button type="button" onClick={() => setEdicoes((ed) => ed.slice(0, -1))} disabled={!edicoes.length} className="flex-1 rounded-lg border border-border bg-white px-2 py-1.5 text-xs font-medium flex items-center justify-center gap-1 hover:bg-slate-50 disabled:opacity-40">
                           <Undo2 className="w-3.5 h-3.5" /> Desfazer
                         </button>
-                        <button type="button" onClick={() => inputRef.current?.click()} className="flex-1 rounded-lg border border-border px-2 py-1.5 text-xs font-medium flex items-center justify-center gap-1 hover:bg-secondary">
+                        <button type="button" onClick={() => inputRef.current?.click()} className="flex-1 rounded-lg border border-border bg-white px-2 py-1.5 text-xs font-medium flex items-center justify-center gap-1 hover:bg-slate-50">
                           <ImageUp className="w-3.5 h-3.5" /> Trocar logo
                         </button>
                       </div>
@@ -573,7 +722,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                     <button
                       type="button"
                       onClick={() => inputRef.current?.click()}
-                      className="w-full h-28 rounded-xl border border-dashed border-indigo-300 text-indigo-600 flex flex-col items-center justify-center gap-1 text-sm font-medium hover:bg-indigo-50"
+                      className="w-full h-28 rounded-xl border border-dashed border-indigo-300 bg-white text-indigo-600 flex flex-col items-center justify-center gap-1 text-sm font-medium hover:bg-indigo-50"
                     >
                       <ImageUp className="w-5 h-5" /> Enviar minha logo
                     </button>
@@ -589,7 +738,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                           key={o.id}
                           type="button"
                           onClick={() => escolherOpcao(o.id)}
-                          className={`rounded-xl border-2 p-1.5 text-left transition-colors ${o.id === escolha ? "border-indigo-500 bg-indigo-50/50" : "border-border hover:bg-secondary/60"}`}
+                          className={`rounded-xl border-2 bg-white p-1.5 text-left transition-colors ${o.id === escolha ? "border-indigo-500" : "border-border hover:border-slate-300"}`}
                         >
                           <div className="h-16 rounded-lg bg-[repeating-conic-gradient(#b8bfc9_0%_25%,#d5dae1_0%_50%)] bg-[length:10px_10px] flex items-center justify-center p-1">
                             <img src={o.url} alt="" className="max-w-full max-h-full object-contain" />
@@ -632,7 +781,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                         key={t}
                         type="button"
                         onClick={() => setTecnica(t)}
-                        className={`w-full text-left rounded-xl border p-3 transition-colors ${tecnica === t ? "border-indigo-400 bg-indigo-50/60" : "border-border hover:bg-secondary/60"}`}
+                        className={`w-full text-left rounded-xl border bg-white p-3 transition-colors shadow-sm ${tecnica === t ? "border-indigo-500 ring-1 ring-indigo-500" : "border-border hover:border-slate-300"}`}
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-sm">{TECNICAS_PUBLICAS[t].nome}</span>
@@ -644,7 +793,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                     ))}
                   </div>
                   {tecnica === "dtf" && material !== "tecido" && (
-                    <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 cursor-pointer hover:bg-secondary/60">
+                    <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-border bg-white shadow-sm px-3 py-2.5 cursor-pointer hover:border-slate-300">
                       <span>
                         <span className="block text-sm font-medium">Com verniz</span>
                         <span className="block text-[11px] text-muted-foreground">Camada de brilho com leve relevo por cima da impressão.</span>
@@ -666,7 +815,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                           </Chip>
                         );
                       })}
-                      <label className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm cursor-pointer ${cor.tipo === "solida" && cor.hex === corOutra ? "border-indigo-400 bg-indigo-50 text-indigo-700 font-semibold" : "border-border"}`}>
+                      <label className={`inline-flex items-center gap-1.5 rounded-full border bg-white px-3 py-1.5 text-sm cursor-pointer ${cor.tipo === "solida" && cor.hex === corOutra ? "border-indigo-500 ring-1 ring-indigo-500 text-indigo-700 font-semibold" : "border-border hover:border-slate-300"}`}>
                         <span className="relative w-3 h-3 rounded-sm border border-border overflow-hidden" style={{ background: corOutra }}>
                           <input
                             type="color"
@@ -691,7 +840,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 md:px-6 py-3 border-t border-border">
           <p className={`text-xs text-muted-foreground flex-1 ${etapa === 1 ? "hidden sm:block" : "text-[11px] sm:text-xs"}`}>
             {etapa === 1
-              ? "Arraste a logo sobre a foto e ajuste o tamanho puxando os cantos."
+              ? "Arraste a logo. Cantos: tamanho · laterais: cortar · bolinha de cima: girar."
               : <><span className="sm:hidden">Imagem ilustrativa: a gravação real pode variar.</span><span className="hidden sm:inline">Imagem ilustrativa. A personalização pode variar em relação à simulação. Consulte nosso time para confirmar a área de gravação e as condições.</span></>}
           </p>
           <div className="flex gap-2 justify-end">
@@ -803,14 +952,6 @@ function Carregando({ ativo }: { ativo: boolean }) {
   );
 }
 
-function BotaoBarra({ onClick, titulo, children }: { onClick: () => void; titulo: string; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} title={titulo} aria-label={titulo} className="w-8 h-8 sm:w-7 sm:h-7 rounded-full flex items-center justify-center hover:bg-secondary active:bg-secondary">
-      {children}
-    </button>
-  );
-}
-
 function Passo({ n, ativo, feito, texto }: { n: number; ativo: boolean; feito: boolean; texto: string }) {
   return (
     <span className={`flex items-center gap-1.5 ${ativo ? "text-foreground font-semibold" : "text-muted-foreground"}`}>
@@ -836,7 +977,7 @@ function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => voi
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${ativo ? "border-indigo-400 bg-indigo-50 text-indigo-700 font-semibold" : "border-border hover:bg-secondary"}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border bg-white px-3 py-1.5 text-sm transition-colors ${ativo ? "border-indigo-500 ring-1 ring-indigo-500 text-indigo-700 font-semibold" : "border-border hover:border-slate-300"}`}
     >
       {children}
     </button>

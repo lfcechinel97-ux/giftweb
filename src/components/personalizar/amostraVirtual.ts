@@ -2,30 +2,68 @@ import { supabase } from "@/integrations/supabase/client";
 import type { QuotationItem } from "@/contexts/QuotationContext";
 import { formatarBRL } from "@/utils/price";
 import { nomeProduto } from "@/utils/nomeProduto";
+import { SITE_URL } from "@/config/site";
 
 /** Bucket público onde ficam as amostras virtuais e o resumo enviado no WhatsApp. */
 const BUCKET = "amostras-virtuais";
 const BASE_SUPABASE = import.meta.env.VITE_SUPABASE_URL as string;
 
-function caminhoNovo(prefixo: string) {
-  const agora = new Date();
-  const mes = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}`;
-  const id = typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  return `${prefixo}/${mes}/${id}.jpg`;
+/** Quanto tempo o link da amostra vale (o arquivo some depois; ver limpar-amostras). */
+export const VALIDADE_AMOSTRA_MS = 72 * 60 * 60 * 1000;
+
+type Pasta = "amostra" | "pedido";
+const LETRA: Record<Pasta, string> = { amostra: "a", pedido: "p" };
+const PASTA: Record<string, Pasta> = { a: "amostra", p: "pedido" };
+
+/** Id curto: letra da pasta + hora (base36, 8 letras) + 5 aleatórias. Ex.: amf8k2x1q7c3z */
+function novoId(pasta: Pasta): string {
+  const hora = Date.now().toString(36).padStart(8, "0");
+  const bytes = new Uint8Array(5);
+  crypto.getRandomValues(bytes);
+  const aleat = Array.from(bytes, (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+  return `${LETRA[pasta]}${hora}${aleat}`;
 }
 
-/** Sobe a imagem (JPEG) e devolve a URL pública. */
-export async function enviarImagemPublica(blob: Blob, prefixo: "amostra" | "pedido"): Promise<string> {
-  const caminho = caminhoNovo(prefixo);
+/** Lê um id de link curto: pasta, quando foi criado e a URL da imagem. null se inválido. */
+export function lerIdAmostra(id: string): { url: string; criadoEm: number; expirado: boolean } | null {
+  if (!/^[ap][0-9a-z]{8}[a-z2-9]{5}$/.test(id)) return null;
+  const criadoEm = parseInt(id.slice(1, 9), 36);
+  if (!Number.isFinite(criadoEm)) return null;
+  const caminho = `${PASTA[id[0]]}/${id}.jpg`;
+  return {
+    url: supabase.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl,
+    criadoEm,
+    expirado: Date.now() - criadoEm > VALIDADE_AMOSTRA_MS,
+  };
+}
+
+/**
+ * Sobe a imagem (JPEG) e devolve a URL pública do arquivo e o link curto do
+ * site (www.giftwebbrindes.com.br/amostra/<id>), que vale por 72 horas.
+ */
+export async function enviarImagemPublica(blob: Blob, pasta: Pasta): Promise<{ url: string; curto: string }> {
+  const id = novoId(pasta);
+  const caminho = `${pasta}/${id}.jpg`;
   const { error } = await supabase.storage.from(BUCKET).upload(caminho, blob, {
     contentType: "image/jpeg",
-    cacheControl: "31536000",
+    cacheControl: "259200",
     upsert: false,
   });
   if (error) throw new Error(error.message);
-  return supabase.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl;
+  return {
+    url: supabase.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl,
+    curto: `${SITE_URL}/amostra/${id}`,
+  };
+}
+
+/** Blob -> data URL (amostra guardada só no aparelho quando o envio falha). */
+export function blobParaDataUrl(blob: Blob): Promise<string> {
+  return new Promise((ok, falha) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => falha(r.error);
+    r.readAsDataURL(blob);
+  });
 }
 
 /** Foto do fornecedor passa pelo proxy (com CORS) para poder ser desenhada no canvas. */

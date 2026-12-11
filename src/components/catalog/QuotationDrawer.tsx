@@ -8,7 +8,7 @@ import { nomeProduto } from "@/utils/nomeProduto";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { enviarImagemPublica, montarResumoPedido } from "@/components/personalizar/amostraVirtual";
+import { enviarImagemPublica, lerIdAmostra, montarResumoPedido } from "@/components/personalizar/amostraVirtual";
 import { protecaoContainer, usePrintBloqueado } from "@/components/personalizar/protecaoPrint";
 
 /** Pedido mínimo do site e passo do +/- (o mesmo da página do produto). */
@@ -29,7 +29,13 @@ const subtotalDoItem = (i: QuotationItem) => {
   return u === null ? null : u * i.quantity;
 };
 
-function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string): string {
+/** Amostra com mais de 72h: o arquivo já foi (ou vai ser) apagado. */
+const amostraExpirada = (i: QuotationItem) => {
+  const id = i.linkAmostra?.split("/").pop();
+  return !!id && (lerIdAmostra(id)?.expirado ?? false);
+};
+
+function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string, linksAmostra: Record<string, string> = {}): string {
   const totalUn = items.reduce((s, i) => s + i.quantity, 0);
   const totalValor = items.reduce((s, i) => s + (subtotalDoItem(i) ?? 0), 0);
   const semPreco = items.filter((i) => subtotalDoItem(i) === null).length;
@@ -37,9 +43,10 @@ function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string): string
   const linha = (i: QuotationItem, curta: boolean) => {
     const u = unitarioDoItem(i);
     const cabeca = `- ${i.name} (cód ${i.codigo_amigavel}): ${i.quantity} un`;
-    if (u === null) return `${cabeca} - valor sob consulta`;
+    const amostra = linksAmostra[i.id] ? `\n  Amostra com a minha logo: ${linksAmostra[i.id]}` : "";
+    if (u === null) return `${cabeca} - valor sob consulta${amostra}`;
     const sub = u * i.quantity;
-    return curta ? `${cabeca} - ${moeda(sub)}` : `${cabeca} x ${moeda(u)} = ${moeda(sub)}`;
+    return (curta ? `${cabeca} - ${moeda(sub)}` : `${cabeca} x ${moeda(u)} = ${moeda(sub)}`) + amostra;
   };
 
   const resumo =
@@ -53,7 +60,7 @@ function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string): string
       ? [...linhas, `- ... e mais ${escondidos} ${escondidos === 1 ? "item" : "itens"}`]
       : linhas;
     // O link da imagem vem primeiro: o WhatsApp mostra a prévia do 1º link.
-    const imagem = linkImagem ? `Imagem do pedido com a minha logo:\n${linkImagem}\n\n` : "";
+    const imagem = linkImagem ? `Resumo do pedido com a minha logo (link vale 72h):\n${linkImagem}\n\n` : "";
     return (
       `${imagem}Olá! Vim pelo site e gostaria de um orçamento destes brindes:\n\n${lista.join("\n")}\n\n${resumo}\n` +
       `Valores do site por faixa de quantidade, a confirmar com o consultor.`
@@ -98,12 +105,26 @@ const QuotationDrawer = () => {
     if (aba) aba.opener = null;
     setGerandoImagem(true);
     let link: string;
+    // Link curto de cada amostra; a que ficou só no aparelho (envio falhou
+    // antes) tenta subir agora.
+    const linksAmostra: Record<string, string> = {};
+    for (const i of items) {
+      if (!i.personalizada) continue;
+      if (i.linkAmostra && !amostraExpirada(i)) { linksAmostra[i.id] = i.linkAmostra; continue; }
+      if (i.image.startsWith("data:")) {
+        try {
+          const enviada = await enviarImagemPublica(await (await fetch(i.image)).blob(), "amostra");
+          linksAmostra[i.id] = enviada.curto;
+        } catch (e) { console.error("Amostra virtual: reenvio falhou", e); }
+      }
+    }
     try {
       const blob = await montarResumoPedido(items, unitarioDoItem);
-      link = montarLinkWhatsApp(items, await enviarImagemPublica(blob, "pedido"));
-    } catch {
-      toast.error("Não foi possível anexar a imagem; enviando só o texto do pedido.");
-      link = montarLinkWhatsApp(items);
+      link = montarLinkWhatsApp(items, (await enviarImagemPublica(blob, "pedido")).curto, linksAmostra);
+    } catch (e) {
+      console.error("Resumo do pedido: envio falhou", e);
+      link = montarLinkWhatsApp(items, undefined, linksAmostra);
+      if (!Object.keys(linksAmostra).length) toast.error("Não foi possível anexar a imagem; enviando só o texto do pedido.");
     } finally {
       setGerandoImagem(false);
     }
@@ -146,9 +167,10 @@ const QuotationDrawer = () => {
                     {item.personalizada ? (
                       <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 bg-white border border-border" {...protecaoContainer}>
                         <img
-                          src={item.image}
+                          src={amostraExpirada(item) ? (item.imagemProduto || item.image) : item.image}
                           alt={item.name}
                           draggable={false}
+                          onError={(e) => { if (item.imagemProduto && e.currentTarget.src !== item.imagemProduto) e.currentTarget.src = item.imagemProduto; }}
                           className={`w-full h-full object-contain pointer-events-none transition-[filter] duration-100 ${printBloqueado ? "blur-md" : ""}`}
                         />
                       </div>
@@ -159,7 +181,11 @@ const QuotationDrawer = () => {
                       <p className="nome-produto text-sm text-foreground line-clamp-2">{nomeProduto(item.name)}</p>
                       <p className="text-xs text-muted-foreground">
                         {item.codigo_amigavel}
-                        {item.personalizada && <span className="ml-1.5 text-indigo-600">· com a sua logo</span>}
+                        {item.personalizada && (
+                          item.linkAmostra && !amostraExpirada(item)
+                            ? <a href={item.linkAmostra} target="_blank" rel="noopener noreferrer" className="ml-1.5 text-indigo-600 underline underline-offset-2">· ver amostra com a sua logo</a>
+                            : <span className="ml-1.5 text-indigo-600">· com a sua logo</span>
+                        )}
                       </p>
                       <div className="flex items-center gap-2 mt-2">
                         <button
