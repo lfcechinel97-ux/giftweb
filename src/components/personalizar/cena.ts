@@ -58,6 +58,75 @@ export function caixaDoProduto(foto: Fonte): { x: number; y: number; w: number; 
 }
 
 /**
+ * Produto "na frente" da arte: a foto só com o produto opaco. O fundo da foto
+ * é a cor da borda (preenchimento a partir das bordas, tolerância curta); o
+ * resto, inclusive parte branca do produto, é produto.
+ * Borda suavizada. Sem acesso aos pixels (CORS): null.
+ * Como a arte em volta é quase toda branca, um recorte imperfeito na borda
+ * não aparece -- no pior caso o traço claro da arte passa por ali.
+ */
+const camadasProduto = new WeakMap<Fonte, HTMLCanvasElement | null>();
+export function camadaDoProduto(foto: Fonte): HTMLCanvasElement | null {
+  if (camadasProduto.has(foto)) return camadasProduto.get(foto)!;
+  let saida: HTMLCanvasElement | null = null;
+  try {
+    const w = largura(foto);
+    const h = altura(foto);
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(foto, 0, 0);
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    // Cor do fundo da foto = mediana da borda (nas fotos da XBZ, branco puro).
+    // Tolerância curta: produto branco (~235-250) não pode virar fundo.
+    const borda: number[][] = [[], [], []];
+    const amostra = (p: number) => { for (let k = 0; k < 3; k++) borda[k].push(d[p * 4 + k]); };
+    for (let x = 0; x < w; x += 3) { amostra(x); amostra((h - 1) * w + x); }
+    for (let y = 0; y < h; y += 3) { amostra(y * w); amostra(y * w + w - 1); }
+    const ref = borda.map((v) => v.sort((a, b) => a - b)[v.length >> 1]);
+    const TOL = 7;
+    const fundoDaFoto = (p: number) => {
+      const i = p * 4;
+      return d[i + 3] < 20 || (Math.abs(d[i] - ref[0]) <= TOL && Math.abs(d[i + 1] - ref[1]) <= TOL && Math.abs(d[i + 2] - ref[2]) <= TOL);
+    };
+    const visto = new Uint8Array(w * h);
+    const pilha = new Int32Array(w * h);
+    let topo = 0;
+    const semear = (p: number) => { if (!visto[p] && fundoDaFoto(p)) { visto[p] = 1; pilha[topo++] = p; } };
+    for (let x = 0; x < w; x++) { semear(x); semear((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { semear(y * w); semear(y * w + w - 1); }
+    while (topo) {
+      const p = pilha[--topo];
+      const x = p % w;
+      if (x > 0) semear(p - 1);
+      if (x < w - 1) semear(p + 1);
+      if (p >= w) semear(p - w);
+      if (p < (h - 1) * w) semear(p + w);
+    }
+    // Máscara: produto opaco, fundo da foto transparente; depois desfoca a borda.
+    const m = document.createElement("canvas");
+    m.width = w;
+    m.height = h;
+    const mctx = m.getContext("2d")!;
+    const md = mctx.createImageData(w, h);
+    for (let p = 0; p < w * h; p++) md.data[p * 4 + 3] = visto[p] ? 0 : 255;
+    mctx.putImageData(md, 0, 0);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.filter = `blur(${Math.max(0.6, w / 900).toFixed(2)}px)`;
+    ctx.drawImage(m, 0, 0);
+    ctx.filter = "none";
+    ctx.globalCompositeOperation = "source-over";
+    saida = c;
+  } catch {
+    saida = null;
+  }
+  camadasProduto.set(foto, saida);
+  return saida;
+}
+
+/**
  * Monta a cena com a foto do produto no tamanho escolhido. Devolve também a
  * caixa do produto (em % da cena) pra posicionar a logo no centro dele.
  */
@@ -76,8 +145,8 @@ export function montarCena(
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(fundo, 0, 0, W, H);
 
-  // A foto ocupa a parte branca; "multiply" some com o branco dela e a
-  // assinatura de fundo continua aparecendo em volta do produto.
+  // 1) Foto em "multiply": o branco dela some na arte e a sombra do produto
+  //    fica no chão. 2) Por cima, só o produto (opaco), na frente da arte.
   const fw = largura(foto);
   const fh = altura(foto);
   const escala = Math.min((W * 0.9) / fw, (AREA_H * 0.94) / fh) * tamanho;
@@ -91,6 +160,9 @@ export function montarCena(
   ctx.clip();
   ctx.globalCompositeOperation = "multiply";
   ctx.drawImage(foto, x, y, w, h);
+  ctx.globalCompositeOperation = "source-over";
+  const camada = camadaDoProduto(foto);
+  if (camada) ctx.drawImage(camada, x, y, w, h);
   ctx.restore();
 
   const cx = caixaDoProduto(foto);
