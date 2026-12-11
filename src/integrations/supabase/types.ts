@@ -819,6 +819,37 @@ export type Database = {
           },
         ]
       }
+      mockup_simulador_usos: {
+        Row: {
+          codigo_prefixo: string
+          criado_em: string
+          id: string
+          produto_codigo: string
+          produto_id: string | null
+          produto_nome: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          codigo_prefixo: string
+          criado_em?: string
+          id?: string
+          produto_codigo: string
+          produto_id?: string | null
+          produto_nome?: string | null
+          user_id?: string
+        }
+        Update: {
+          codigo_prefixo?: string
+          criado_em?: string
+          id?: string
+          produto_codigo?: string
+          produto_id?: string | null
+          produto_nome?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       product_collection_items: {
         Row: {
           codigo_prefixo: string
@@ -4446,6 +4477,10 @@ export type Database = {
       importar_caixa_master: { Args: { linhas: Json }; Returns: number }
       is_admin_user: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_gestor: { Args: { _user_id: string }; Returns: boolean }
+      mockup_simulador_ranking: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       preco_base_exato: { Args: { p_custo: number }; Returns: number }
       preco_faixas_custom: {
         Args: { p_custo: number; p_tabela: Json }
@@ -4550,6 +4585,7 @@ export type Database = {
         }
         Returns: Json
       }
+      sem_acento: { Args: { p: string }; Returns: string }
       set_variantes_por_prefixo: {
         Args: Record<PropertyKey, never>
         Returns: undefined

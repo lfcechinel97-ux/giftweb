@@ -1,5 +1,14 @@
 # Roadmap — segurança + deploy (21/09)
 
+## PR #74 — 11/12/2026
+- [x] Publicação do front-end atual do `main` solicitada.
+- [x] Aplicar popularidade dos mais orçados.
+- [x] Aplicar usos do simulador de mockup.
+- [ ] Criar `amostras-virtuais` público: bloqueado pela política do workspace; regra de envio já aplicada.
+- [x] Aplicar busca sem acento.
+- [x] Conferir normalização, busca pública e agendamentos XBZ; bucket ausente enquanto a criação pública estiver bloqueada.
+- [x] Não alterar `importar-pedido-calcme`.
+
 ## PRs 71, 72 e 73 — 11/12/2026
 - [x] 1. Publicação do front-end atual solicitada.
 - [x] 2. Publicar `sync-products` sem alterar código, Calcme ou secrets.
