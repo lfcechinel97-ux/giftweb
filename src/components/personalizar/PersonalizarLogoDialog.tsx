@@ -17,6 +17,8 @@ interface Props {
   /** Foto aberta na página (já na cor escolhida). */
   fotoInicial?: string;
   onAdicionarOrcamento?: () => void;
+  /** Chamado depois de baixar o mockup (o /mockup2 registra o uso). */
+  onBaixou?: () => void;
 }
 
 /** Posição da logo em % da cena (centro), largura em % e ângulo. */
@@ -44,7 +46,7 @@ const lerFotoProduto = (url: string) => carregarImagem(url).catch(() => carregar
 
 const normalizarAngulo = (a: number) => ((Math.round(a) % 360) + 360) % 360;
 
-export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fotos, fotoInicial, onAdicionarOrcamento }: Props) {
+export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fotos, fotoInicial, onAdicionarOrcamento, onBaixou }: Props) {
   const [etapa, setEtapa] = useState<1 | 2>(1);
   // Recortes possíveis da logo (sem fundo, sem placa, como enviada...) e
   // os cliques de "apagar" que o cliente fez por cima do escolhido.
@@ -436,6 +438,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
       a.href = url;
       a.download = `simulacao-${produto.nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").slice(0, 50)}.png`;
       a.click();
+      onBaixou?.();
     } catch {
       toast.error("Não foi possível baixar a imagem desta foto. Tire um print da tela ou fale com nosso time.");
     }

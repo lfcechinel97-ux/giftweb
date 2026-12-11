@@ -9,9 +9,16 @@ interface Props {
   /** Produtos mais usados no Mockup Studio, já ordenados. */
   recentes: SistemaProduct[];
   carregandoRecentes: boolean;
+  /** Mockups feitos por produto (prefixo do código): na busca, os mais
+   *  feitos aparecem primeiro. */
+  contagem?: Record<string, number>;
+  /** Título da seção dos recentes. */
+  tituloRecentes?: string;
 }
 
-export default function EtapaProduto({ onSelecionar, recentes, carregandoRecentes }: Props) {
+const prefixoDe = (p: SistemaProduct) => p.codigo_prefixo || p.codigo_amigavel.split("-")[0];
+
+export default function EtapaProduto({ onSelecionar, recentes, carregandoRecentes, contagem, tituloRecentes = "Usados recentemente" }: Props) {
   const { parentProducts, searchParents, getParentWithVariants, isLoading } = useSistemaProducts();
   const [termo, setTermo] = useState("");
   const [resultados, setResultados] = useState<SistemaProduct[]>([]);
@@ -35,8 +42,14 @@ export default function EtapaProduto({ onSelecionar, recentes, carregandoRecente
     const minhaId = ++buscaIdRef.current;
     buscaTimer.current = window.setTimeout(async () => {
       try {
-        const r = await searchParents(valor, 30);
-        if (minhaId === buscaIdRef.current) setResultados(r);
+        const r = await searchParents(valor, contagem ? 60 : 30);
+        // Mais feitos primeiro; o resto na ordem da busca.
+        const ordenados = contagem
+          ? r.map((p, i) => ({ p, i, n: contagem[prefixoDe(p)] ?? 0 }))
+              .sort((a, b) => b.n - a.n || a.i - b.i)
+              .map((x) => x.p)
+          : r;
+        if (minhaId === buscaIdRef.current) setResultados(ordenados);
       } finally {
         if (minhaId === buscaIdRef.current) setBuscando(false);
       }
@@ -206,7 +219,7 @@ export default function EtapaProduto({ onSelecionar, recentes, carregandoRecente
                   <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-[#F76B15] to-[#F5A524] flex items-center justify-center">
                     <Clock className="w-3.5 h-3.5 text-white" />
                   </span>
-                  Usados recentemente
+                  {tituloRecentes}
                 </h3>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{recentes.map(cartao)}</div>
               </section>
