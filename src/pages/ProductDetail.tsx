@@ -579,15 +579,9 @@ const ProductDetail = () => {
 
                 {/* Price */}
                 {temPreco(product) && (() => {
-                  // PIX e parcelas pelo preço da quantidade escolhida.
-                  const precoPix = precoAtual * 0.97;
-                  const parcela2x = precoAtual / 2;
                   return (
                     <div>
-                      <p className="text-xs text-muted-foreground mb-1.5">Preço por unidade</p>
                       <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
-                      <p className="text-muted-foreground text-xs mt-1">💲 No PIX: {formatarBRL(precoPix)} (economia de 3%)</p>
-                      <p className="text-muted-foreground text-xs">ou 2x de {formatarBRL(parcela2x)} sem juros no cartão</p>
                       <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
                         <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M9 21V9" /></svg>
                         Pedido mínimo: 20 unidades
@@ -633,7 +627,6 @@ const ProductDetail = () => {
                   </div>
                   {temPreco(product) && (
                     <div className="mt-2 flex items-baseline justify-between gap-2">
-                      <p className="text-muted-foreground text-xs">{qty}x — {formatarBRL(precoAtual)} / un</p>
                       <p className="text-foreground font-bold text-sm">Total: {formatarBRL(precoAtual * qty)}</p>
                     </div>
                   )}

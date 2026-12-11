@@ -378,14 +378,9 @@ const CatalogProductDetail = () => {
 
                 {/* Price — mobile only (right after title) */}
                 {temPreco(product) && (() => {
-                  const precoPix = precoAtual * 0.97;
-                  const parcela2x = precoAtual / 2;
                   return (
                     <div className="md:hidden">
-                      <p className="text-xs text-[#64748B] mb-1.5">Preço por unidade</p>
                       <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
-                      <p className="text-[#64748B] text-xs mt-1">💲 No PIX: {formatarBRL(precoPix)} (economia de 3%)</p>
-                      <p className="text-[#64748B] text-xs">ou 2x de {formatarBRL(parcela2x)} sem juros no cartão</p>
                       <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
                         Pedido mínimo: 20 unidades
                       </span>
@@ -480,14 +475,9 @@ const CatalogProductDetail = () => {
 
                 {/* Price — desktop only */}
                 {temPreco(product) && (() => {
-                  const precoPix = precoAtual * 0.97;
-                  const parcela2x = precoAtual / 2;
                   return (
                     <div className="hidden md:block">
-                      <p className="text-xs text-[#64748B] mb-1.5">Preço por unidade</p>
                       <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
-                      <p className="text-[#64748B] text-xs mt-1">💲 No PIX: {formatarBRL(precoPix)} (economia de 3%)</p>
-                      <p className="text-[#64748B] text-xs">ou 2x de {formatarBRL(parcela2x)} sem juros no cartão</p>
                       <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
                         Pedido mínimo: 20 unidades
                       </span>
@@ -520,7 +510,6 @@ const CatalogProductDetail = () => {
                   </div>
                   {temPreco(product) && (
                     <div className="mt-2">
-                      <p className="text-[#64748B] text-xs">{qty}x — {formatarBRL(precoAtual)} / un</p>
                       <p className="text-[#0F172A] font-bold text-sm mt-0.5">Total: {formatarBRL(precoAtual * qty)}</p>
                     </div>
                   )}
