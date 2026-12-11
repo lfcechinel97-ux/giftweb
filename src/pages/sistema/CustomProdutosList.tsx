@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatBRL } from "@/contexts/SistemaContext";
 import CustomProdutoDialog, { type CustomProduto } from "./CustomProdutoDialog";
+import { semAcento } from "@/utils/semAcento";
 
 export default function CustomProdutosList() {
   const [items, setItems] = useState<CustomProduto[]>([]);
@@ -36,7 +37,7 @@ export default function CustomProdutosList() {
   const filtered = items.filter((p) => {
     const t = search.trim().toLowerCase();
     if (!t) return true;
-    return p.nome.toLowerCase().includes(t) || p.codigo.toLowerCase().includes(t);
+    return semAcento(p.nome).includes(semAcento(t)) || semAcento(p.codigo).includes(semAcento(t));
   });
 
   return (

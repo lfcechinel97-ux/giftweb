@@ -13,6 +13,8 @@ export interface QuotationItem {
   precoFaixas?: unknown;
   quantity: number;
   codigo_amigavel: string;
+  /** Item com a logo do cliente: `image` é a amostra virtual (URL pública). */
+  personalizada?: boolean;
 }
 
 interface QuotationContextType {

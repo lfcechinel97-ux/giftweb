@@ -8,6 +8,7 @@ import { uploadAnexoPcp, MockupUploadError } from "@/lib/uploadMockup";
 import { resumoPersonalizacao, rotuloPersonalizacao } from "@/lib/personalizacao";
 import { corDaTag, pastelizar, rotuloTag } from "@/lib/tagsPcp";
 import { OrderNumber } from "@/components/sistema/ui/OrderNumber";
+import { semAcento } from "@/utils/semAcento";
 
 /* Dashboard de login próprio pra terceirizada (ex.: FLEX) -- /pcp/terceirizada.
    Mostra SÓ os produtos dela, nas 3 colunas que importam pra produção
@@ -798,7 +799,7 @@ function DetalheModal({
     const m = texto.match(CHAT_MENTION_REGEX);
     if (!m) return [];
     const termo = m[1].toLowerCase();
-    return nomesUsuarios.filter(u => u.nome?.toLowerCase().includes(termo)).slice(0, 6);
+    return nomesUsuarios.filter(u => semAcento(u.nome).includes(semAcento(termo))).slice(0, 6);
   })();
 
   if (!item) return null;

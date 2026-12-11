@@ -122,17 +122,17 @@ export const ESTILO_CATALOGO = `
 .gwc-ph img{width:100%;height:100%;object-fit:contain}
 /* Segunda foto sobreposta em cross-fade. A opacidade de .f1/.f2 vem inline do
    React (ver Card), aqui fica so o posicionamento e a transicao. */
-.gwc-ph.tem2{cursor:pointer}
 .gwc-ph .f1,.gwc-ph .f2{transition:opacity .28s ease}
 .gwc-ph .f2{position:absolute;inset:9px;width:calc(100% - 18px);height:calc(100% - 18px)}
-/* selo discreto avisando que existe uma segunda foto - sem ele o toque no
-   celular seria uma funcao escondida */
-.gwc-lupa{position:absolute;right:7px;bottom:7px;z-index:2;display:flex;align-items:center;gap:3px;
-  background:rgba(255,255,255,.92);color:var(--navy-600);border:1px solid var(--line);
-  border-radius:20px;padding:2px 7px 2px 5px;font-size:10px;font-weight:800;
-  box-shadow:0 1px 3px rgba(9,36,60,.10);transition:opacity .2s}
-.gwc-lupa svg{width:11px;height:11px}
-@media(hover:hover){.gwc-card:hover .gwc-lupa{opacity:0}}
+/* seta pra 2ª foto (com as cores): toque/clique troca e a foto escolhida fica */
+.gwc-ph.tem2{cursor:default}
+.gwc-seta{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:3;width:30px;height:30px;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;
+  background:rgba(255,255,255,.94);color:var(--navy-600);border:1px solid var(--line);
+  box-shadow:0 1px 4px rgba(9,36,60,.14);transition:background .15s}
+.gwc-seta.volta{right:auto;left:8px}
+.gwc-seta:hover{background:#fff}
+.gwc-seta svg{width:15px;height:15px}
 /* Badge em ambar, nao em verde: o verde fica reservado so pra acao (Adicionar).
    Duas coisas no mesmo verde competem e nenhuma se destaca. */
 .gwc-tag{position:absolute;top:8px;left:8px;background:var(--amber-bg);color:var(--amber);

@@ -21,11 +21,11 @@ import { toast } from "sonner";
 import { useQuotation } from "@/contexts/QuotationContext";
 import type { Tables } from "@/integrations/supabase/types";
 import { nomeProduto } from "@/utils/nomeProduto";
+import { fotosDoCard } from "@/utils/fotoCapa";
 import TabelaFaixas from "@/components/TabelaFaixas";
 
-// Simulador "Personalizar com a minha logo": em teste, o botão só aparece
-// com ?simulador=1 na URL. Para liberar a todos os clientes, troque por true.
-const SIMULADOR_LIBERADO = false;
+import { enviarImagemPublica } from "@/components/personalizar/amostraVirtual";
+import { protecaoContainer, usePrintBloqueado } from "@/components/personalizar/protecaoPrint";
 
 // Fabric.js só baixa quando o cliente abre o simulador.
 const PersonalizarLogoDialog = lazy(() => import("@/components/personalizar/PersonalizarLogoDialog"));
@@ -41,6 +41,20 @@ interface VariantInfo {
 }
 
 const QUANTITIES = [20, 50, 100, 200, 300, 500, 1000];
+
+/** Cor que abre na página: a preta (mesma capa dos cards) quando o link é do
+ *  produto principal; link de uma cor específica abre nessa cor. */
+function varianteInicial(
+  data: { slug: string | null; cor: string | null; codigo_amigavel: string; image_url: string | null; estoque: number | null; is_variante: boolean | null },
+  base: { variantes: unknown },
+): VariantInfo {
+  const propria: VariantInfo = { slug: data.slug || '', cor: data.cor, codigo_amigavel: data.codigo_amigavel, image: data.image_url, estoque: data.estoque };
+  if (data.is_variante) return propria;
+  const vars = Array.isArray(base.variantes) ? (base.variantes as VariantInfo[]) : [];
+  const { corCapa } = fotosDoCard({ cor: data.cor, image: data.image_url, estoque: data.estoque }, vars);
+  if (!corCapa || corCapa === data.cor) return propria;
+  return vars.find((v) => v.cor === corCapa && v.slug && v.slug !== data.slug) ?? propria;
+}
 const QTD_MINIMA = 20;
 
 const ProductDetail = () => {
@@ -58,10 +72,10 @@ const ProductDetail = () => {
   // campo pular para 20 no meio da digitação.
   const [qtyInput, setQtyInput] = useState(String(QTD_MINIMA));
   const [justAdded, setJustAdded] = useState(false);
-  const { addItem, setIsOpen } = useQuotation();
+  const { addItem, removeItem, items: itensCarrinho, setIsOpen } = useQuotation();
+  const printBloqueado = usePrintBloqueado();
   const [lightbox, setLightbox] = useState(false);
   const [personalizarAberto, setPersonalizarAberto] = useState(false);
-  const mostrarSimulador = SIMULADOR_LIBERADO || new URLSearchParams(window.location.search).has("simulador");
   const [lbActive, setLbActive] = useState(0);
   const [activeImg, setActiveImg] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -97,13 +111,7 @@ const ProductDetail = () => {
         }
 
         setProduct(baseProduct);
-        setSelectedVariant({
-          slug: data.slug || '',
-          cor: data.cor,
-          codigo_amigavel: data.codigo_amigavel,
-          image: data.image_url,
-          estoque: data.estoque,
-        });
+        setSelectedVariant(varianteInicial(data, baseProduct));
         setActiveImg(0);
 
         const { data: relatedData } = await supabase
@@ -287,21 +295,40 @@ const ProductDetail = () => {
     qtySelectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
+  // Amostra virtual desta cor já no carrinho: a página mostra a arte e o
+  // botão de adicionar soma nessa mesma linha (com a imagem personalizada).
+  const amostra = itensCarrinho.find((i) => i.personalizada && i.codigo_amigavel === displayCodigo);
+
+  const itemBase = () => {
+    const cor = selectedVariant?.cor || product!.cor;
+    return {
+      // Uma linha por cor: o código amigável muda de variante para variante
+      id: displayCodigo || product!.id,
+      name: cor ? `${displayNome} - ${cor}` : displayNome,
+      image: selectedVariant?.image || product!.image_url || "/placeholder-product.webp",
+      precoBase: temPreco(product) ? product!.preco_base : null,
+      precoFaixas: product!.preco_faixas,
+      codigo_amigavel: displayCodigo,
+    };
+  };
+
+  /** Fim da amostra virtual: sobe a imagem e põe no carrinho no lugar da foto genérica. */
+  const concluirAmostra = async (imagem: Blob, qtd: number) => {
+    if (!product) return;
+    const url = await enviarImagemPublica(imagem, "amostra");
+    if (amostra) removeItem(amostra.id);
+    const base = itemBase();
+    addItem({ ...base, id: `${base.id}::amostra`, image: url, personalizada: true }, qtd);
+    setQty(qtd);
+    toast.success(`${qtd} unidades com a sua logo no carrinho`, {
+      action: { label: "Ver carrinho", onClick: () => setIsOpen(true) },
+      duration: 4000,
+    });
+  };
+
   const handleAddToCart = () => {
     if (!product) return;
-    const cor = selectedVariant?.cor || product.cor;
-    addItem(
-      {
-        // Uma linha por cor: o código amigável muda de variante para variante
-        id: displayCodigo || product.id,
-        name: cor ? `${displayNome} - ${cor}` : displayNome,
-        image: selectedVariant?.image || product.image_url || "/placeholder-product.webp",
-        precoBase: temPreco(product) ? product.preco_base : null,
-        precoFaixas: product.preco_faixas,
-        codigo_amigavel: displayCodigo,
-      },
-      qty,
-    );
+    addItem(amostra ? { ...itemBase(), id: amostra.id, image: amostra.image, personalizada: true } : itemBase(), qty);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1500);
     toast.success(`${qty} unidades adicionadas ao carrinho`, {
@@ -407,16 +434,47 @@ const ProductDetail = () => {
                   </button>
                 </div>
 
-                {/* Simulador: cliente envia a logo e vê no produto */}
-                {mostrarSimulador && (
-                <button
-                  type="button"
-                  onClick={() => setPersonalizarAberto(true)}
-                  className="w-full rounded-xl flex items-center justify-center gap-2 font-semibold text-sm py-2.5 px-4 border-2 border-indigo-500 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors"
-                >
-                  <Sparkles className="w-4 h-4 shrink-0" /> Personalizar com a minha logo
-                </button>
-                )}
+                {/* Amostra virtual: cliente envia a logo, vê no produto e leva pro carrinho */}
+                {allImages.length > 0 && (amostra ? (
+                  <div className="w-full rounded-2xl border border-border bg-card p-3 flex items-center gap-3">
+                    <div
+                      className="w-16 h-16 md:w-20 md:h-20 rounded-xl border border-border bg-white overflow-hidden shrink-0"
+                      {...protecaoContainer}
+                    >
+                      <img
+                        src={amostra.image}
+                        alt="Amostra com a sua logo"
+                        draggable={false}
+                        className={`w-full h-full object-contain pointer-events-none transition-[filter] duration-100 ${printBloqueado ? "blur-md" : ""}`}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-indigo-500">
+                        <Sparkles className="w-3 h-3" /> Amostra virtual
+                      </p>
+                      <p className="text-sm font-semibold text-foreground leading-tight mt-0.5">Sua arte neste produto</p>
+                      <p className="text-xs mt-1">
+                        <button type="button" onClick={() => setPersonalizarAberto(true)} className="text-indigo-600 underline underline-offset-2 hover:text-indigo-800">Gerar novamente</button>
+                        <span className="text-muted-foreground mx-1.5">·</span>
+                        <button type="button" onClick={() => removeItem(amostra.id)} className="text-indigo-600 underline underline-offset-2 hover:text-indigo-800">Remover</button>
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPersonalizarAberto(true)}
+                    className="w-full rounded-2xl border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-50 transition-colors p-3 flex items-center gap-3 text-left"
+                  >
+                    <span className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <Sparkles className="w-5 h-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-indigo-900">Amostra virtual</span>
+                      <span className="block text-xs text-indigo-700/80">Veja a sua logo neste produto antes de orçar</span>
+                    </span>
+                  </button>
+                ))}
 
                 {/* SKU — minimalista */}
                 {displayCodigo && (
@@ -808,7 +866,13 @@ const ProductDetail = () => {
               produto={{ nome: product.nome, descricao: product.descricao, categoria: product.categoria_manual || product.categoria }}
               fotos={allImages}
               fotoInicial={displayedMain}
-              onAdicionarOrcamento={handleAddToCart}
+              concluir={{
+                qtdInicial: qty,
+                qtdMinima: QTD_MINIMA,
+                passo: 10,
+                unitario: (q) => (temPreco(product) ? precoUnitario(product, q) : null),
+                onConcluir: concluirAmostra,
+              }}
             />
           </Suspense>
         )}

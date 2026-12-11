@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatarBRL } from "@/utils/price";
 import { linhasDePreco, precoUnitario, temPreco } from "@/utils/precoVenda";
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { nomeProduto } from "@/utils/nomeProduto";
+import { fotosDoCard } from "@/utils/fotoCapa";
 
 interface VariantJson {
   slug: string;
@@ -49,7 +50,6 @@ export const ProductCardSkeleton = () => (
 );
 
 const MAX_DOTS = 6;
-const CYCLE_INTERVAL = 1500; // 1.5s between image switches
 const FADE_DURATION = 200;   // ms for fade transition
 
 const QTD_MINIMA = 20;
@@ -67,72 +67,15 @@ const ProductCard = ({ nome, slug, image_url, image_urls, cor, preco_base, preco
     setQtyInput(String(q));
   };
 
-  // Determine display image: prefer an in-stock variant if the primary is out
-  const primaryOutOfStock = (estoque ?? 0) === 0;
-  const firstInStockVariant = variantes?.find(v => (v.estoque ?? 0) > 0);
-  const preferredImage = (primaryOutOfStock && firstInStockVariant?.image) ? firstInStockVariant.image : image_url;
-
-  // Build image list once — preferred image first, then rest
-  const images = useRef<string[]>([]);
-  if (images.current.length === 0 && preferredImage) {
-    images.current = [preferredImage];
-    if (image_url && !images.current.includes(image_url)) images.current.push(image_url);
-    if (image_urls && image_urls.length > 0) {
-      image_urls.forEach(img => {
-        if (img && !images.current.includes(img)) images.current.push(img);
-      });
-    }
-    if (variantes && variantes.length > 0) {
-      variantes.forEach(v => {
-        if (v.image && !images.current.includes(v.image)) images.current.push(v.image);
-      });
-    }
-  }
-
-
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [fading, setFading] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cycleRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const isHovering = useRef(false);
-
-  const clearTimers = useCallback(() => {
-    if (cycleRef.current) { clearInterval(cycleRef.current); cycleRef.current = null; }
-    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-  }, []);
-
-  const goToIndex = useCallback((idx: number) => {
-    setFading(true);
-    timerRef.current = setTimeout(() => {
-      setActiveIdx(idx);
-      setFading(false);
-    }, FADE_DURATION);
-  }, []);
-
-  const startCycle = useCallback(() => {
-    if (images.current.length <= 1) return;
-    isHovering.current = true;
-    let idx = 1;
-    cycleRef.current = setInterval(() => {
-      if (!isHovering.current) return;
-      goToIndex(idx % images.current.length);
-      idx++;
-    }, CYCLE_INTERVAL);
-  }, [goToIndex]);
-
-  const stopCycle = useCallback(() => {
-    isHovering.current = false;
-    clearTimers();
-    // Fade back to first image
-    setFading(true);
-    timerRef.current = setTimeout(() => {
-      setActiveIdx(0);
-      setFading(false);
-    }, FADE_DURATION);
-  }, [clearTimers]);
-
-  // Cleanup on unmount
-  useEffect(() => () => clearTimers(), [clearTimers]);
+  // Capa na cor preta (padrão do site); no hover aparece outra cor.
+  const { capa, alternativa } = fotosDoCard(
+    { cor, image: image_url, estoque },
+    variantes?.map((v) => ({ cor: v.cor, image: v.image, estoque: v.estoque })),
+    image_urls,
+  );
+  const preferredImage = capa || image_url;
+  // Foto por cima da capa: a de outra cor no hover do card, ou a da bolinha.
+  const [fotoHover, setFotoHover] = useState<string | null>(null);
 
   if (!image_url || image_url.includes("placehold.co")) return null;
 
@@ -150,7 +93,7 @@ const ProductCard = ({ nome, slug, image_url, image_urls, cor, preco_base, preco
       {
         id: `${codigoSemCor}::sem-cor`,
         name: nome,
-        image: image_url || "/placeholder-product.webp",
+        image: preferredImage || "/placeholder-product.webp",
         precoBase: temPreco(preco) ? preco_base : null,
         precoFaixas: preco_faixas,
         codigo_amigavel: codigoSemCor,
@@ -185,29 +128,35 @@ const ProductCard = ({ nome, slug, image_url, image_urls, cor, preco_base, preco
   );
   const isOutOfStock = aggregatedStock === 0;
 
-  const displayImage = images.current[activeIdx] || preferredImage || image_url;
-
 
   return (
     <div
       className="rounded-[16px] bg-card border border-border overflow-hidden group transition-colors duration-200 hover:border-green-cta"
-      onMouseEnter={startCycle}
-      onMouseLeave={stopCycle}
+      onMouseEnter={() => alternativa && setFotoHover(alternativa)}
+      onMouseLeave={() => setFotoHover(null)}
     >
       <Link to={href} className="block">
         <div className="relative aspect-square bg-secondary overflow-hidden">
           <img
-            src={displayImage}
+            src={preferredImage || ""}
             alt={nome}
             loading="lazy"
             width={400}
             height={400}
             className="w-full h-full object-cover"
-            style={{
-              opacity: fading ? 0 : 1,
-              transition: `opacity ${FADE_DURATION}ms ease`,
-            }}
           />
+          {(fotoHover || alternativa) && (
+            <img
+              src={fotoHover || alternativa || ""}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              width={400}
+              height={400}
+              className="absolute inset-0 w-full h-full object-cover bg-secondary pointer-events-none"
+              style={{ opacity: fotoHover ? 1 : 0, transition: `opacity ${FADE_DURATION}ms ease` }}
+            />
+          )}
           {isOutOfStock && (
             <Badge className="absolute top-2 left-2 bg-muted text-muted-foreground border-border text-[11px] pointer-events-none">
               Fora de Estoque
@@ -233,16 +182,8 @@ const ProductCard = ({ nome, slug, image_url, image_urls, cor, preco_base, preco
                   <Tooltip key={v.codigo_amigavel || i}>
                     <TooltipTrigger asChild>
                       <span
-                        onMouseEnter={() => {
-                          clearTimers();
-                          isHovering.current = false;
-                          const imgIdx = images.current.indexOf(v.image);
-                          goToIndex(imgIdx >= 0 ? imgIdx : 0);
-                        }}
-                        onMouseLeave={() => {
-                          isHovering.current = true;
-                          startCycle();
-                        }}
+                        onMouseEnter={() => v.image && setFotoHover(v.image)}
+                        onMouseLeave={() => alternativa && setFotoHover(alternativa)}
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();

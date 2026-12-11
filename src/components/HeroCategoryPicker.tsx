@@ -13,6 +13,7 @@ import imgSacolas from "@/assets/cat-sacolas-thumb.webp";
 import imgChurrasco from "@/assets/cat-churrasco-thumb.webp";
 import imgMarmitas from "@/assets/cat-marmitas-thumb.webp";
 import imgGuardaChuvas from "@/assets/cat-guarda-chuvas-thumb.webp";
+import { semAcento } from "@/utils/semAcento";
 
 const GROUP_IMAGES: Record<string, string> = {
   "Copos, Garrafas e Canecas": imgCopos,
@@ -84,7 +85,7 @@ const HeroCategoryPicker = ({ categories, loading, value, onChange }: Props) => 
   const flatMatches = isSearching
     ? CATEGORY_GROUPS.flatMap((g) =>
         g.items
-          .filter((it) => (labelBySlug.get(it.slug) || it.name).toLowerCase().includes(q))
+          .filter((it) => semAcento((labelBySlug.get(it.slug) || it.name)).includes(semAcento(q)))
           .map((it) => ({ ...it, group: g.title }))
       )
     : [];

@@ -5,6 +5,11 @@ import { useSistemaProducts } from "@/pages/sistema/useSistemaProducts";
 import EtapaProduto from "./mockupStudio/EtapaProduto";
 import type { ProdutoMockup } from "./mockupStudio/types";
 import PersonalizarLogoDialog from "@/components/personalizar/PersonalizarLogoDialog";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useProdutosRecentes } from "./mockupStudio/useProdutosRecentes";
+
+interface Ranking { recentes: string[]; contagem: Record<string, number> }
 
 /**
  * /mockup2 -- o mesmo simulador do site ("Personalizar com a minha logo"),
@@ -15,6 +20,33 @@ export default function MockupStudio2() {
   const navigate = useNavigate();
   useSistemaProducts();
   const [produto, setProduto] = useState<ProdutoMockup | null>(null);
+  const queryClient = useQueryClient();
+
+  // Mockups baixados aqui: os últimos feitos aparecem em cima e, na busca,
+  // os produtos com mais mockups vêm primeiro.
+  const { data: ranking, isLoading: carregandoRanking } = useQuery({
+    queryKey: ["mockup2", "ranking"],
+    queryFn: async (): Promise<Ranking> => {
+      const { data, error } = await supabase.rpc("mockup_simulador_ranking" as any);
+      if (error) return { recentes: [], contagem: {} };
+      const r = (data ?? {}) as Partial<Ranking>;
+      return { recentes: r.recentes ?? [], contagem: r.contagem ?? {} };
+    },
+    staleTime: 60 * 1000,
+  });
+  const { recentes, carregando } = useProdutosRecentes(ranking?.recentes ?? [], carregandoRanking);
+
+  const registrarUso = async () => {
+    if (!produto) return;
+    const codigo = produto.codigoAmigavel;
+    const { error } = await (supabase as any).from("mockup_simulador_usos").insert({
+      produto_id: produto.id,
+      produto_codigo: codigo,
+      codigo_prefixo: codigo.split("-")[0],
+      produto_nome: produto.nome,
+    });
+    if (!error) queryClient.invalidateQueries({ queryKey: ["mockup2", "ranking"] });
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--gw-bg)] font-['Inter',system-ui,sans-serif] text-[var(--gw-text)]">
@@ -35,7 +67,13 @@ export default function MockupStudio2() {
         </div>
       </header>
       <main className="flex-1">
-        <EtapaProduto onSelecionar={setProduto} recentes={[]} carregandoRecentes={false} />
+        <EtapaProduto
+          onSelecionar={setProduto}
+          recentes={recentes}
+          carregandoRecentes={carregando}
+          contagem={ranking?.contagem}
+          tituloRecentes="Feitos recentemente"
+        />
       </main>
       {produto && (
         <PersonalizarLogoDialog
@@ -43,6 +81,7 @@ export default function MockupStudio2() {
           onOpenChange={(v) => { if (!v) setProduto(null); }}
           produto={{ nome: produto.nome, categoria: produto.categoria }}
           fotos={produto.visoes.map((v) => v.fotoUrl)}
+          onBaixou={() => void registrarUso()}
         />
       )}
     </div>

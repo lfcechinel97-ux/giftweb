@@ -444,3 +444,13 @@ input[type="range"]::-moz-range-thumb {
   font-weight: 400;
   letter-spacing: -0.01em;
 }
+
+/* Celular: campo com fonte menor que 16px faz o iPhone dar zoom ao tocar
+   (e a página fica desalinhada). Com 16px o teclado abre sem zoom. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

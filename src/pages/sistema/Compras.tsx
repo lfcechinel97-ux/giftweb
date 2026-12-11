@@ -19,6 +19,7 @@ import { gerarRelatorioComprasPDF, gerarRelatorioComprasHTML, copiarRelatorioCom
 import { variacaoDoItem } from "./ordemProducaoPDF";
 import { ehTagCompra } from "@/lib/tagsPcp";
 import ConferenciaCompra, { ImpressoChip, ROTULO_STATUS, StatusCompraChip, statusCompra, type CompraConferivel, type StatusCompra } from "./compras/ConferenciaCompra";
+import { semAcento } from "@/utils/semAcento";
 
 /* Compras: tudo que está em "Aguardando Mercadoria" no PCP.
    - Aba "A comprar": marca os produtos comprados (caixinha) e registra a
@@ -238,8 +239,8 @@ export default function Compras() {
   const termo = busca.trim().toLowerCase();
   const visiveis = (filtro === "pendentes" ? pendentes : filtro === "comprados" ? comprados : ordenadas)
     .filter(r => !termo
-      || (r.produto_nome ?? "").toLowerCase().includes(termo)
-      || (r.cliente ?? "").toLowerCase().includes(termo)
+      || semAcento((r.produto_nome ?? "")).includes(semAcento(termo))
+      || semAcento((r.cliente ?? "")).includes(semAcento(termo))
       || String(r.pedido_numero).includes(termo));
   const unidadesPendentes = pendentes.reduce((s, r) => s + Number(r.quantidade ?? 0), 0);
 

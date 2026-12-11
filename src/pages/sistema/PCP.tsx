@@ -546,7 +546,7 @@ function EtiquetaCombobox({ opcoes, onSelect }: { opcoes: string[]; onSelect: (n
   const [busca, setBusca] = useState("");
   const buscaLimpa = busca.trim();
   const existeExata = opcoes.some(o => o.toLowerCase() === buscaLimpa.toLowerCase());
-  const filtradas = opcoes.filter(o => o.toLowerCase().includes(buscaLimpa.toLowerCase()));
+  const filtradas = opcoes.filter(o => semAcento(o).includes(semAcento(buscaLimpa.toLowerCase())));
 
   const escolher = (nome: string) => {
     onSelect(nome);
@@ -2040,7 +2040,7 @@ export default function PCP() {
     const m = novoComentario.match(CHAT_MENTION_REGEX);
     if (!m) return [];
     const termo = m[1].toLowerCase();
-    return nomesUsuarios.filter(u => u.nome?.toLowerCase().includes(termo)).slice(0, 6);
+    return nomesUsuarios.filter(u => semAcento(u.nome).includes(semAcento(termo))).slice(0, 6);
   }, [novoComentario, nomesUsuarios]);
 
   /** Histórico + chat mesclados numa linha do tempo só, mais recente primeiro. */
