@@ -80,6 +80,7 @@ const WhatsAppTermsPage = lazyRetry(() => import("./pages/WhatsAppTermsPage.tsx"
 const DataDeletionPage = lazyRetry(() => import("./pages/DataDeletionPage.tsx"));
 const CatalogPage = lazyRetry(() => import("./pages/CatalogPage.tsx"));
 const CatalogoClientes = lazyRetry(() => import("./pages/CatalogoClientes.tsx"));
+const AmostraLink = lazyRetry(() => import("./pages/AmostraLink.tsx"));
 const CatalogProductDetail = lazyRetry(() => import("./pages/CatalogProductDetail.tsx"));
 const TopProdutos = lazyRetry(() => import("./pages/TopProdutos.tsx"));
 const Top10Produtos = lazyRetry(() => import("./pages/Top10Produtos.tsx"));
@@ -175,6 +176,7 @@ const App = () => (
               <Route path="/produtos" element={<AllProducts />} />
               <Route path="/catalogo" element={<CatalogPage />} />
               <Route path="/catalogo-clientes" element={<CatalogoClientes />} />
+              <Route path="/amostra/:id" element={<AmostraLink />} />
               <Route path="/catalogo/produto/:slug" element={<CatalogProductDetail />} />
               <Route path="/topprodutos" element={<TopProdutos />} />
               <Route path="/top10produtos" element={<Top10Produtos />} />

@@ -24,7 +24,7 @@ import { nomeProduto } from "@/utils/nomeProduto";
 import { fotosDoCard } from "@/utils/fotoCapa";
 import TabelaFaixas from "@/components/TabelaFaixas";
 
-import { enviarImagemPublica } from "@/components/personalizar/amostraVirtual";
+import { blobParaDataUrl, enviarImagemPublica } from "@/components/personalizar/amostraVirtual";
 import { protecaoContainer, usePrintBloqueado } from "@/components/personalizar/protecaoPrint";
 import { ROTULO_CATEGORIA, ultimaCategoria } from "@/data/categoriasSite";
 import { useEnquadramento } from "@/hooks/useEnquadramento";
@@ -323,10 +323,21 @@ const ProductDetail = () => {
   /** Fim da amostra virtual: sobe a imagem e põe no carrinho no lugar da foto genérica. */
   const concluirAmostra = async (imagem: Blob, qtd: number) => {
     if (!product) return;
-    const url = await enviarImagemPublica(imagem, "amostra");
-    if (amostra) removeItem(amostra.id);
     const base = itemBase();
-    addItem({ ...base, id: `${base.id}::amostra`, image: url, personalizada: true }, qtd);
+    let image: string;
+    let linkAmostra: string | undefined;
+    try {
+      const enviada = await enviarImagemPublica(imagem, "amostra");
+      image = enviada.url;
+      linkAmostra = enviada.curto;
+    } catch (e) {
+      // Sem internet/servidor fora: a amostra fica só no aparelho e o envio
+      // é tentado de novo na hora de mandar o pedido pelo WhatsApp.
+      console.error("Amostra virtual: envio falhou", e);
+      image = await blobParaDataUrl(imagem);
+    }
+    if (amostra) removeItem(amostra.id);
+    addItem({ ...base, id: `${base.id}::amostra`, image, personalizada: true, linkAmostra, imagemProduto: base.image }, qtd);
     setQty(qtd);
     toast.success(`${qtd} unidades com a sua logo no carrinho`, {
       action: { label: "Ver carrinho", onClick: () => setIsOpen(true) },
@@ -336,7 +347,7 @@ const ProductDetail = () => {
 
   const handleAddToCart = () => {
     if (!product) return;
-    addItem(amostra ? { ...itemBase(), id: amostra.id, image: amostra.image, personalizada: true } : itemBase(), qty);
+    addItem(amostra ? { ...itemBase(), id: amostra.id, image: amostra.image, personalizada: true, linkAmostra: amostra.linkAmostra, imagemProduto: amostra.imagemProduto } : itemBase(), qty);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1500);
     toast.success(`${qty} unidades adicionadas ao carrinho`, {
@@ -458,9 +469,7 @@ const ProductDetail = () => {
 
                 {/* SKU — minimalista */}
                 {displayCodigo && (
-                  <p className="text-xs text-muted-foreground font-mono -mt-1.5">
-                    Código: {displayCodigo}
-                  </p>
+                  <p className="nome-produto text-xs text-muted-foreground -mt-1.5">{displayCodigo}</p>
                 )}
 
                 {/* Thumbnail row — all images (API + admin), excluding the currently displayed main */}
@@ -476,14 +485,6 @@ const ProductDetail = () => {
                         <img src={src} alt={`foto ${i + 1}`} className="w-full h-full object-contain p-1 pointer-events-none" />
                       </button>
                     ))}
-                  </div>
-                )}
-
-                {/* Description — inside left column, below gallery */}
-                {product.descricao && (
-                  <div className="mt-1 p-3 rounded-xl bg-white border border-border">
-                    <h3 className="font-semibold text-sm text-foreground mb-1.5">Descrição</h3>
-                    <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-line">{product.descricao}</p>
                   </div>
                 )}
 
@@ -672,6 +673,14 @@ const ProductDetail = () => {
                   {justAdded ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
                   {justAdded ? "Adicionado ao carrinho!" : "Adicionar ao carrinho de orçamento"}
                 </button>
+
+                {/* Descrição: logo abaixo do botão de adicionar ao carrinho */}
+                {product.descricao && (
+                  <div className="mt-1 p-3 rounded-xl bg-white border border-border">
+                    <h3 className="font-semibold text-sm text-foreground mb-1.5">Descrição</h3>
+                    <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-line">{product.descricao}</p>
+                  </div>
+                )}
 
                 {/* Micro copy */}
                 <div className="text-muted-foreground text-xs leading-relaxed">

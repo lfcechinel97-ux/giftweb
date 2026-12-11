@@ -13,8 +13,13 @@ export interface QuotationItem {
   precoFaixas?: unknown;
   quantity: number;
   codigo_amigavel: string;
-  /** Item com a logo do cliente: `image` é a amostra virtual (URL pública). */
+  /** Item com a logo do cliente: `image` é a amostra virtual (URL pública,
+      ou data URL quando o envio falhou e ela ficou só no aparelho). */
   personalizada?: boolean;
+  /** Link curto da amostra (www.giftwebbrindes.com.br/amostra/<id>, vale 72h). */
+  linkAmostra?: string;
+  /** Foto do produto sem logo: aparece quando a amostra expira. */
+  imagemProduto?: string;
 }
 
 interface QuotationContextType {
@@ -66,7 +71,15 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // cheio (amostra guardada só no aparelho é grande): salva sem essas imagens
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(items.map((i) =>
+          i.image.startsWith("data:") ? { ...i, image: i.imagemProduto || "" } : i)));
+      } catch { /* sem espaço: o carrinho vale só nesta aba */ }
+    }
   }, [items]);
 
   const addItem = useCallback((item: Omit<QuotationItem, "quantity">, qty = 1) => {
