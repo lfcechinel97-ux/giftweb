@@ -268,7 +268,7 @@ function Conteudo({ boardId, detalhe, onClose }: { boardId: string; detalhe: Car
                 onChange={(e) => setTitulo(e.target.value.replace(/\n/g, " "))}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
                 className="w-full resize-none bg-transparent rounded-[8px] px-1.5 -mx-1.5 py-1 text-[20px] font-semibold leading-tight outline-none focus:bg-white focus:ring-2 focus:ring-[var(--gw-primary)]/30 [field-sizing:content]"
-                style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" }}
+                style={{ fontFamily: "'Manrope', system-ui, sans-serif" }}
               />
             </DialogTitle>
             <DialogDescription className="text-[13px] text-[var(--gw-text-muted)] flex items-center gap-2 flex-wrap">

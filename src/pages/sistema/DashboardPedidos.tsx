@@ -413,7 +413,7 @@ export default function DashboardPedidos() {
                 {/* Cabeçalho + resumo */}
                 <div className="px-5 pt-4 pb-3 flex flex-wrap items-end gap-x-6 gap-y-3">
                   <div className="mr-auto">
-                    <h2 className="text-[17px] font-extrabold" style={{ color: COR.navy, fontFamily: "Sora, Inter, sans-serif" }}>Pedido por pedido</h2>
+                    <h2 className="text-[17px] font-extrabold" style={{ color: COR.navy, fontFamily: "'Manrope', sans-serif" }}>Pedido por pedido</h2>
                     <p className="text-[12px]" style={{ color: COR.suave }}>Clique no pedido para abrir os produtos e lançar o custo unitário. Enter salva · Esc cancela · campo vazio volta ao preço da compra.</p>
                   </div>
                   {([

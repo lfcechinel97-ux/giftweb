@@ -2,6 +2,31 @@ import { jsPDF } from "jspdf";
 import type { Orcamento, Cliente, LookupItem, Pedido } from "@/contexts/SistemaContext";
 import { getNormalizedPriceRows } from "@/utils/price";
 import { resumoPersonalizacao } from "@/lib/personalizacao";
+import { nomeProduto } from "@/utils/nomeProduto";
+
+/**
+ * Fonte dos PDFs: Manrope (a mesma do site), embutida a partir de
+ * /fonts/*.ttf. Se o download falhar, o PDF sai em Helvetica como antes.
+ */
+let FONTE = "helvetica";
+let manropeTtf: Promise<[string, string] | null> | null = null;
+const ttfBase64 = async (url: string) => {
+  const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+async function usarManrope(doc: jsPDF) {
+  manropeTtf ??= Promise.all([ttfBase64("/fonts/Manrope-Regular.ttf"), ttfBase64("/fonts/Manrope-Bold.ttf")])
+    .catch(() => { manropeTtf = null; return null; });
+  const ttf = await manropeTtf;
+  if (!ttf) { FONTE = "helvetica"; return; }
+  doc.addFileToVFS("Manrope-Regular.ttf", ttf[0]);
+  doc.addFont("Manrope-Regular.ttf", "Manrope", "normal");
+  doc.addFileToVFS("Manrope-Bold.ttf", ttf[1]);
+  doc.addFont("Manrope-Bold.ttf", "Manrope", "bold");
+  FONTE = "Manrope";
+}
 
 interface Sis {
   clientes: Cliente[];
@@ -76,7 +101,7 @@ function pill(doc: jsPDF, x: number, y: number, label: string, opts: {
 }): number {
   const padX = opts.padX ?? 8;
   const fs = opts.fontSize ?? 7.5;
-  doc.setFont("helvetica", "bold");
+  doc.setFont(FONTE, "bold");
   doc.setFontSize(fs);
   const w = doc.getTextWidth(label) + padX * 2;
   const h = fs + 7;
@@ -104,7 +129,7 @@ function drawFooterPagina(doc: jsPDF) {
     doc.setPage(i);
     setDraw(doc, C.line); doc.setLineWidth(0.5);
     doc.line(40, H - 32, W - 40, H - 32);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
     doc.text("Gift Web Brindes Personalizados  ·  contato@giftwebbrindes.com.br  ·  giftwebbrindes.com.br", 40, H - 20);
     doc.text(`${i} / ${total}`, W - 40, H - 20, { align: "right" });
   }
@@ -173,6 +198,7 @@ export async function gerarPDFOrcamento(
   const ehPedido = documento.tipo === "pedido";
   const sistema = sis || { clientes: [], vendedores: [], meiosPagamento: [], transportadoras: [], origens: [] };
   const doc = new jsPDF({ unit: "pt", format: "a4" });
+  await usarManrope(doc);
   const W = doc.internal.pageSize.getWidth();
   const M = 40; // margem lateral
 
@@ -188,11 +214,11 @@ export async function gerarPDFOrcamento(
   doc.rect(0, 0, W, 3, "F");
 
   // Lado esquerdo: marca elegante
-  doc.setFont("helvetica", "bold"); doc.setFontSize(26); setText(doc, C.white);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(26); setText(doc, C.white);
   doc.text("Gift Web", M, 50);
   setFill(doc, C.accent);
   doc.rect(M, 58, 28, 2.5, "F");
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8); setText(doc, [180, 200, 220]);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(8); setText(doc, [180, 200, 220]);
   doc.setCharSpace(1.5);
   doc.text("BRINDES CORPORATIVOS", M, 74);
   doc.setCharSpace(0);
@@ -207,13 +233,13 @@ export async function gerarPDFOrcamento(
     ? (documento.produzirAte ? formatDate(`${documento.produzirAte.slice(0, 10)}T12:00:00`) : "A definir")
     : formatDate(dataValidade.toISOString());
 
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, [170, 188, 210]);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(7); setText(doc, [170, 188, 210]);
   doc.setCharSpace(1.2);
   doc.text(ehPedido ? "PEDIDO DE COMPRA Nº" : "ORÇAMENTO Nº", W - M, 32, { align: "right" });
   doc.setCharSpace(0);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(24); setText(doc, C.white);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(24); setText(doc, C.white);
   doc.text(orc.numero, W - M, 58, { align: "right" });
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); setText(doc, [180, 200, 220]);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(7.5); setText(doc, [180, 200, 220]);
   doc.text(`Emissão  ${dataEmissao}`, W - M, 74, { align: "right" });
 
   let y = heroH + 18;
@@ -269,11 +295,11 @@ export async function gerarPDFOrcamento(
   const padX = 20;
   let cy = y + 18;
 
-  doc.setFont("helvetica", "bold"); doc.setFontSize(7); setText(doc, C.accentDark);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(7); setText(doc, C.accentDark);
   doc.text("CLIENTE", M + padX, cy);
   cy += 13;
 
-  doc.setFont("helvetica", "bold"); doc.setFontSize(12); setText(doc, C.ink);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(12); setText(doc, C.ink);
   const nomeLines = doc.splitTextToSize(nomeClienteFinal, colW - padX * 2);
   doc.text(nomeLines.slice(0, 2), M + padX, cy);
   cy += nomeLines.length > 1 ? 22 : 13;
@@ -283,31 +309,31 @@ export async function gerarPDFOrcamento(
   if (docDigits) {
     const docLabel = isPJ ? "CNPJ" : "CPF";
     const docValue = formatDocumento(documentoFinal, isPJ ? "PJ" : "PF");
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.body);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(8.5); setText(doc, C.body);
     doc.text(`${docLabel}: ${docValue}`, M + padX, cy);
     cy += 11;
   }
   if (isPJ && ieFinal) {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
     doc.text(`IE: ${ieFinal}`, M + padX, cy);
     cy += 10;
   }
 
   const maxTextW = colW - padX * 2;
   if (enderecoLinha1) {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
     const lines = doc.splitTextToSize(enderecoLinha1, maxTextW).slice(0, 2);
     doc.text(lines, M + padX, cy);
     cy += 10 * lines.length;
   }
   if (enderecoLinha2) {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
     const lines = doc.splitTextToSize(enderecoLinha2, maxTextW).slice(0, 2);
     doc.text(lines, M + padX, cy);
     cy += 10 * lines.length;
   }
   if (linhaContato) {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
     const lines = doc.splitTextToSize(linhaContato, maxTextW).slice(0, 2);
     doc.text(lines, M + padX, cy);
     cy += 10 * lines.length;
@@ -320,11 +346,11 @@ export async function gerarPDFOrcamento(
   // Coluna direita — Consultor + dados institucionais (compactado)
   const rx = M + colW + padX;
   let ry = y + 18;
-  doc.setFont("helvetica", "bold"); doc.setFontSize(7); setText(doc, C.accentDark);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(7); setText(doc, C.accentDark);
   doc.text("SEU CONSULTOR", rx, ry);
   ry += 13;
 
-  doc.setFont("helvetica", "bold"); doc.setFontSize(12); setText(doc, C.ink);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(12); setText(doc, C.ink);
   doc.text(vendedorNome, rx, ry);
   ry += 10;
 
@@ -333,19 +359,19 @@ export async function gerarPDFOrcamento(
   doc.line(rx, ry, rx + colW - padX * 2, ry);
   ry += 11;
 
-  doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); setText(doc, C.ink);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(8.5); setText(doc, C.ink);
   doc.text("Comércio de Utilidades Lukati LTDA", rx, ry);
   ry += 11;
 
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(7); setText(doc, C.muted);
   doc.text("Matriz Içara/SC", rx, ry);
-  doc.setFont("helvetica", "bold"); setText(doc, C.body);
+  doc.setFont(FONTE, "bold"); setText(doc, C.body);
   doc.text("CNPJ 43.956.926/0001-68", rx + colW - padX * 2, ry, { align: "right" });
   ry += 10;
 
-  doc.setFont("helvetica", "normal"); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); setText(doc, C.muted);
   doc.text("Filial Guarulhos/SP", rx, ry);
-  doc.setFont("helvetica", "bold"); setText(doc, C.body);
+  doc.setFont(FONTE, "bold"); setText(doc, C.body);
   doc.text("CNPJ 43.956.926/0002-49", rx + colW - padX * 2, ry, { align: "right" });
 
   y += cardClienteH + 12;
@@ -355,9 +381,9 @@ export async function gerarPDFOrcamento(
 
 
   // ── PRODUTOS ─────────────────────────────────────────────────────────────
-  doc.setFont("helvetica", "bold"); doc.setFontSize(10); setText(doc, C.ink);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(10); setText(doc, C.ink);
   doc.text(ehPedido ? "ITENS DO PEDIDO" : "ITENS DA PROPOSTA", M, y);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
   doc.text(`${orc.itens.length} ${orc.itens.length === 1 ? "item" : "itens"}`, W - M, y, { align: "right" });
   y += 12;
 
@@ -403,7 +429,7 @@ export async function gerarPDFOrcamento(
     if (!hasImg) {
       setFill(doc, C.surface);
       doc.roundedRect(imgX, y + 9, imgSize, imgSize, 6, 6, "F");
-      doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, C.subtle);
+      doc.setFont(FONTE, "normal"); doc.setFontSize(7); setText(doc, C.subtle);
       doc.text("Sem imagem", imgX + imgSize / 2, y + 9 + imgSize / 2 + 2, { align: "center" });
     }
 
@@ -411,8 +437,8 @@ export async function gerarPDFOrcamento(
     const txW = W - M - tx - 14;
 
     // Nome
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); setText(doc, C.ink);
-    const nameLines = doc.splitTextToSize(item.nome, txW);
+    doc.setFont(FONTE, "bold"); doc.setFontSize(11); setText(doc, C.ink);
+    const nameLines = doc.splitTextToSize(nomeProduto(item.nome), txW);
     doc.text(nameLines.slice(0, 2), tx, y + 22);
     const afterName = y + 22 + (nameLines.length > 1 ? 24 : 13);
 
@@ -420,26 +446,26 @@ export async function gerarPDFOrcamento(
 
     // Quantidade
     const qtdY = afterName + 15;
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
     const qLabel = `Quantidade: `;
     doc.text(qLabel, tx, qtdY);
-    doc.setFont("helvetica", "bold"); setText(doc, C.body);
+    doc.setFont(FONTE, "bold"); setText(doc, C.body);
     doc.text(`${item.quantidade} un.`, tx + doc.getTextWidth(qLabel), qtdY);
 
     // OBS opcional (apenas se preenchido)
     if (hasObs) {
       const obsY = qtdY + 13;
-      doc.setFont("helvetica", "bold"); doc.setFontSize(6.8); setText(doc, C.accentDark);
+      doc.setFont(FONTE, "bold"); doc.setFontSize(6.8); setText(doc, C.accentDark);
       doc.text("OBS:", tx, obsY);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(7.8); setText(doc, C.body);
+      doc.setFont(FONTE, "normal"); doc.setFontSize(7.8); setText(doc, C.body);
       const obsLines = doc.splitTextToSize(obs!.trim(), txW - 28);
       doc.text(obsLines.slice(0, 1), tx + 22, obsY);
     }
 
     // Unitário
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8); setText(doc, C.muted);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(8); setText(doc, C.muted);
     doc.text("Valor unitário", tx, y + cardH - 15);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); setText(doc, C.body);
+    doc.setFont(FONTE, "bold"); doc.setFontSize(9.5); setText(doc, C.body);
     doc.text(fmtBRL(item.precoUnitario), tx, y + cardH - 5);
 
     // Total à direita
@@ -453,11 +479,11 @@ export async function gerarPDFOrcamento(
     const originalItem = basePriceItem * item.quantidade;
     const temDesconto = originalItem > totalItem + 0.01;
 
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, C.subtle);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(7); setText(doc, C.subtle);
     doc.text("TOTAL DO ITEM", W - M - 14, y + 20, { align: "right" });
 
     if (temDesconto) {
-      doc.setFont("helvetica", "normal"); doc.setFontSize(8); setText(doc, C.subtle);
+      doc.setFont(FONTE, "normal"); doc.setFontSize(8); setText(doc, C.subtle);
       const origStr = fmtBRL(originalItem);
       doc.text(origStr, W - M - 14, y + 34, { align: "right" });
       const origW = doc.getTextWidth(origStr);
@@ -465,7 +491,7 @@ export async function gerarPDFOrcamento(
       doc.line(W - M - 14 - origW, y + 31.5, W - M - 14, y + 31.5);
     }
 
-    doc.setFont("helvetica", "bold"); doc.setFontSize(15); setText(doc, C.ink);
+    doc.setFont(FONTE, "bold"); doc.setFontSize(15); setText(doc, C.ink);
     doc.text(fmtBRL(totalItem), W - M - 14, temDesconto ? y + 56 : y + 44, { align: "right" });
 
     y += cardH + 8;
@@ -491,12 +517,12 @@ export async function gerarPDFOrcamento(
 
   // Frete (linha discreta acima do total)
   if (orc.freteValor && orc.freteValor > 0) {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
     doc.text(`Frete (${orc.freteTipo || "—"})`, W - M - 200, y);
     doc.text(fmtBRL(orc.freteValor), W - M, y, { align: "right" });
     y += 12;
   }
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(8.5); setText(doc, C.muted);
   doc.text("Subtotal dos itens", W - M - 200, y);
   doc.text(fmtBRL(subtotal), W - M, y, { align: "right" });
   y += 12;
@@ -510,41 +536,41 @@ export async function gerarPDFOrcamento(
   const padR = 24;
 
   // Lado ESQUERDO: pagamento + validade
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(7); setText(doc, C.muted);
   doc.text("PAGAMENTO", M + padL, y + 22);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); setText(doc, C.ink);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(9.5); setText(doc, C.ink);
   doc.text(lookupName(sistema.meiosPagamento, orc.pagamentoId), M + padL, y + 36);
 
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(7); setText(doc, C.muted);
   doc.text(rotuloPrazo, M + padL, y + 56);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); setText(doc, C.accentDark);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(9.5); setText(doc, C.accentDark);
   doc.text(valorPrazo, M + padL, y + 70);
 
   // Lado DIREITO: VALOR TOTAL (destaque) — sem charSpace para não estourar a borda
   const totalRx = W - M - padR;
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(7); setText(doc, C.muted);
   doc.text(ehPedido ? "VALOR TOTAL DO PEDIDO" : "VALOR TOTAL DA PROPOSTA", totalRx, y + 22, { align: "right" });
 
   if (economia > 0) {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.subtle);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(8.5); setText(doc, C.subtle);
     const deStr = `de ${fmtBRL(totalOriginal)}`;
     doc.text(deStr, totalRx, y + 38, { align: "right" });
     const deW = doc.getTextWidth(deStr);
     setDraw(doc, C.subtle); doc.setLineWidth(0.6);
     doc.line(totalRx - deW, y + 35.5, totalRx, y + 35.5);
 
-    doc.setFont("helvetica", "bold"); doc.setFontSize(28); setText(doc, C.ink);
+    doc.setFont(FONTE, "bold"); doc.setFontSize(28); setText(doc, C.ink);
     doc.text(fmtBRL(total), totalRx, y + 70, { align: "right" });
 
     const ecoLabel = `Você economiza ${fmtBRL(economia)}`;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(8);
+    doc.setFont(FONTE, "bold"); doc.setFontSize(8);
     const ecoW = doc.getTextWidth(ecoLabel) + 18;
     setFill(doc, C.accentSoft);
     doc.roundedRect(totalRx - ecoW, y + 82, ecoW, 18, 9, 9, "F");
     setText(doc, C.accentDark);
     doc.text(ecoLabel, totalRx - 9, y + 95, { align: "right" });
   } else {
-    doc.setFont("helvetica", "bold"); doc.setFontSize(30); setText(doc, C.ink);
+    doc.setFont(FONTE, "bold"); doc.setFontSize(30); setText(doc, C.ink);
     doc.text(fmtBRL(total), totalRx, y + 62, { align: "right" });
   }
 
@@ -573,11 +599,11 @@ export async function gerarPDFOrcamento(
     const cx = M + (cw + gap) * i;
     setDraw(doc, C.line); doc.setLineWidth(0.6);
     doc.roundedRect(cx, y, cw, ch, 6, 6, "S");
-    doc.setFont("helvetica", "normal"); doc.setFontSize(6); setText(doc, C.subtle);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(6); setText(doc, C.subtle);
     doc.setCharSpace(0.8);
     doc.text(c.label, cx + 10, y + 13);
     doc.setCharSpace(0);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); setText(doc, C.ink);
+    doc.setFont(FONTE, "bold"); doc.setFontSize(8.5); setText(doc, C.ink);
     const lines = doc.splitTextToSize(c.value, cw - 20);
     doc.text(lines.slice(0, 1), cx + 10, y + 26);
   });
@@ -586,12 +612,12 @@ export async function gerarPDFOrcamento(
   // ── OBSERVAÇÕES ──────────────────────────────────────────────────────────
   if (orc.observacoes) {
     y = ensureSpace(doc, y, 50);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); setText(doc, C.subtle);
+    doc.setFont(FONTE, "bold"); doc.setFontSize(7.5); setText(doc, C.subtle);
     doc.setCharSpace(1);
     doc.text("OBSERVAÇÕES", M, y);
     doc.setCharSpace(0);
     y += 11;
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); setText(doc, C.body);
+    doc.setFont(FONTE, "normal"); doc.setFontSize(8.5); setText(doc, C.body);
     const lines = doc.splitTextToSize(orc.observacoes, W - M * 2);
     doc.text(lines, M, y);
     y += lines.length * 11 + 6;
@@ -603,7 +629,7 @@ export async function gerarPDFOrcamento(
   doc.line(M, y, W - M, y);
   y += 14;
   const seals = ["Produção em até 48h", "Nota Fiscal e Garantia", "Entrega para todo Brasil"];
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(7.5); setText(doc, C.muted);
   doc.setCharSpace(0.6);
   const segW = (W - M * 2) / seals.length;
   seals.forEach((s, i) => {
@@ -669,17 +695,18 @@ export async function gerarPDFPedidoCompra(pedido: Pedido, sis?: Sis, clienteNom
 // ─── Pedido (mantém formato simples) ──────────────────────────────────────
 export async function gerarPDFPedido(pedido: any, _sis?: Sis): Promise<void> {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
+  await usarManrope(doc);
   const W = doc.internal.pageSize.getWidth();
 
   pill(doc, 40, 48, "PEDIDO DE PRODUÇÃO", { bg: C.accentSoft, fg: C.accent, padX: 10, fontSize: 7.5 });
-  doc.setFont("helvetica", "bold"); doc.setFontSize(22); setText(doc, C.ink);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(22); setText(doc, C.ink);
   doc.text("Gift Web", 40, 92);
 
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8); setText(doc, C.subtle);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(8); setText(doc, C.subtle);
   doc.text("PEDIDO Nº", W - 40, 52, { align: "right" });
-  doc.setFont("helvetica", "bold"); doc.setFontSize(26); setText(doc, C.ink);
+  doc.setFont(FONTE, "bold"); doc.setFontSize(26); setText(doc, C.ink);
   doc.text(String(pedido.numero), W - 40, 80, { align: "right" });
-  doc.setFont("helvetica", "normal"); doc.setFontSize(9); setText(doc, C.muted);
+  doc.setFont(FONTE, "normal"); doc.setFontSize(9); setText(doc, C.muted);
   doc.text(formatDate(pedido.createdAt), W - 40, 96, { align: "right" });
 
   doc.save(`pedido-${pedido.numero}.pdf`);

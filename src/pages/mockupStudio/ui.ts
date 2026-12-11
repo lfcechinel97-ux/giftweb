@@ -10,7 +10,7 @@ const btnBase =
 export const ui = {
   pagina: "max-w-4xl mx-auto py-8 px-4 sm:px-6",
   card: "bg-white rounded-2xl border border-[var(--gw-border)] shadow-[var(--gw-shadow-md)]",
-  titulo: "font-['Plus_Jakarta_Sans',Inter,sans-serif] font-bold tracking-tight text-xl text-[var(--gw-text)]",
+  titulo: "font-['Manrope',sans-serif] font-bold tracking-tight text-xl text-[var(--gw-text)]",
   subtitulo: "text-sm text-[var(--gw-text-muted)] mt-1",
   rotulo: "text-[11px] font-semibold uppercase tracking-wider text-[var(--gw-text-label)] mb-2",
   btnPrimario:

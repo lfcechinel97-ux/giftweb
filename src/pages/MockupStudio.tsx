@@ -91,7 +91,7 @@ export default function MockupStudio() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-[var(--gw-bg)] font-['Inter',system-ui,sans-serif] text-[var(--gw-text)]">
+    <div className="h-screen flex flex-col bg-[var(--gw-bg)] font-['Manrope',system-ui,sans-serif] text-[var(--gw-text)]">
       <header className="shrink-0 bg-gradient-to-r from-[#0B1D42] via-[#0E2450] to-[#1A3A7A] text-white">
         <div className="px-4 py-2.5 flex items-center gap-3">
           <button
@@ -103,7 +103,7 @@ export default function MockupStudio() {
           <div className="h-6 w-px bg-white/15" />
           <img src="/logos/giftweb-logo.png" alt="Gift Web Brindes" className="h-10 w-10 drop-shadow" />
           <div className="leading-tight">
-            <h1 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] font-bold text-base tracking-tight text-white">Mockup Studio</h1>
+            <h1 className="font-['Manrope',sans-serif] font-bold text-base tracking-tight text-white">Mockup Studio</h1>
             <p className="text-[11px] text-white/60">Gift Web Brindes</p>
           </div>
           {isAdmin && (

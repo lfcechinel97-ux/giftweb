@@ -81,7 +81,7 @@ function SectionCard({
       >
         <div className="flex items-center gap-2.5 min-w-0" style={{ color: navy ? "#FFFFFF" : corForte }}>
           <span className="shrink-0 [&>svg]:h-[18px] [&>svg]:w-[18px]">{icon}</span>
-          <span className="text-[15px] font-bold truncate" style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif", letterSpacing: "-0.01em" }}>
+          <span className="text-[15px] font-bold truncate" style={{ fontFamily: "'Manrope', system-ui, sans-serif", letterSpacing: "-0.01em" }}>
             {title}
           </span>
         </div>
@@ -910,7 +910,7 @@ const PedidoForm: React.FC = () => {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="truncate text-[14.5px] font-bold" style={{ color: COR.navy, fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" }}>
+                        <span className="truncate text-[14.5px] font-bold" style={{ color: COR.navy, fontFamily: "'Manrope', system-ui, sans-serif" }}>
                           {item.nome}
                         </span>
                         {item.varianteSlug && (

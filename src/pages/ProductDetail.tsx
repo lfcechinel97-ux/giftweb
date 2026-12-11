@@ -26,6 +26,11 @@ import TabelaFaixas from "@/components/TabelaFaixas";
 
 import { enviarImagemPublica } from "@/components/personalizar/amostraVirtual";
 import { protecaoContainer, usePrintBloqueado } from "@/components/personalizar/protecaoPrint";
+import { ROTULO_CATEGORIA, ultimaCategoria } from "@/data/categoriasSite";
+import { useEnquadramento } from "@/hooks/useEnquadramento";
+
+/** "PRETO" -> "Preto", no mesmo jeito do nome do produto. */
+const corLegivel = (cor: string | null | undefined) => nomeProduto(cor ?? "");
 
 // Fabric.js só baixa quando o cliente abre o simulador.
 const PersonalizarLogoDialog = lazy(() => import("@/components/personalizar/PersonalizarLogoDialog"));
@@ -180,6 +185,7 @@ const ProductDetail = () => {
 
   // Thumbnail images = all except the active main (shown below main image)
   const [displayedMain, setDisplayedMain] = useState('');
+  const enquadramento = useEnquadramento(displayedMain);
   useEffect(() => {
     setDisplayedMain(mainImage);
     setActiveImg(0);
@@ -274,6 +280,8 @@ const ProductDetail = () => {
 
   const precoAtual = precoUnitario(product, qty);
 
+  // "Compre com desconto" mostra até 200 unid.; o resto abre no "Ver mais"
+  const [verMaisFaixas, setVerMaisFaixas] = useState(false);
   const tableRows = useMemo(
     () => linhasDePreco(product, QUANTITIES),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -361,6 +369,15 @@ const ProductDetail = () => {
   const canonicalSlug = product.slug;
   const canonicalUrl = `${SITE_URL}/produto/${canonicalSlug}`;
   const categorySlug = product.categoria || "outros";
+  // Breadcrumb volta para a categoria em que o cliente estava; sem histórico,
+  // vai para a categoria do produto (só se ela existir no menu) ou "Produtos".
+  const ultima = ultimaCategoria();
+  const slugProduto = categorySlug.toLowerCase();
+  const categoriaVoltar = ultima
+    ? { label: ultima.rotulo, href: ultima.href }
+    : ROTULO_CATEGORIA[slugProduto]
+      ? { label: ROTULO_CATEGORIA[slugProduto], href: `/categoria/${slugProduto}` }
+      : { label: "Produtos", href: "/produtos" };
 
   return (
     <>
@@ -399,7 +416,7 @@ const ProductDetail = () => {
             <Breadcrumbs
               items={[
                 { label: "Início", href: "/" },
-                { label: categorySlug.charAt(0).toUpperCase() + categorySlug.slice(1), href: `/${categorySlug}` },
+                categoriaVoltar,
                 { label: displayNome },
               ]}
             />
@@ -419,8 +436,13 @@ const ProductDetail = () => {
                     <img
                       src={displayedMain}
                       alt={product.nome}
-                      className="w-full h-full object-contain p-3 md:p-6"
-                      style={{ opacity: isTransitioning ? 0 : 1, transition: 'opacity 0.15s ease' }}
+                      className="w-full h-full object-contain"
+                      style={{
+                        opacity: isTransitioning ? 0 : 1,
+                        // produto ampliado até ~90% do quadrado (sem cortar); sem medida, margem como antes
+                        transform: enquadramento?.transform ?? 'scale(0.9)',
+                        transition: 'opacity 0.15s ease, transform 0.25s ease',
+                      }}
                       onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder-product.webp"; }}
                     />
                   )}
@@ -433,48 +455,6 @@ const ProductDetail = () => {
                   <ZoomIn className="w-4 h-4 text-muted-foreground" />
                   </button>
                 </div>
-
-                {/* Amostra virtual: cliente envia a logo, vê no produto e leva pro carrinho */}
-                {allImages.length > 0 && (amostra ? (
-                  <div className="w-full rounded-2xl border border-border bg-card p-3 flex items-center gap-3">
-                    <div
-                      className="w-16 h-16 md:w-20 md:h-20 rounded-xl border border-border bg-white overflow-hidden shrink-0"
-                      {...protecaoContainer}
-                    >
-                      <img
-                        src={amostra.image}
-                        alt="Amostra com a sua logo"
-                        draggable={false}
-                        className={`w-full h-full object-contain pointer-events-none transition-[filter] duration-100 ${printBloqueado ? "blur-md" : ""}`}
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-indigo-500">
-                        <Sparkles className="w-3 h-3" /> Amostra virtual
-                      </p>
-                      <p className="text-sm font-semibold text-foreground leading-tight mt-0.5">Sua arte neste produto</p>
-                      <p className="text-xs mt-1">
-                        <button type="button" onClick={() => setPersonalizarAberto(true)} className="text-indigo-600 underline underline-offset-2 hover:text-indigo-800">Gerar novamente</button>
-                        <span className="text-muted-foreground mx-1.5">·</span>
-                        <button type="button" onClick={() => removeItem(amostra.id)} className="text-indigo-600 underline underline-offset-2 hover:text-indigo-800">Remover</button>
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setPersonalizarAberto(true)}
-                    className="w-full rounded-2xl border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-50 transition-colors p-3 flex items-center gap-3 text-left"
-                  >
-                    <span className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                      <Sparkles className="w-5 h-5" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-indigo-900">Amostra virtual</span>
-                      <span className="block text-xs text-indigo-700/80">Veja a sua logo neste produto antes de orçar</span>
-                    </span>
-                  </button>
-                ))}
 
                 {/* SKU — minimalista */}
                 {displayCodigo && (
@@ -501,48 +481,12 @@ const ProductDetail = () => {
 
                 {/* Description — inside left column, below gallery */}
                 {product.descricao && (
-                  <div className="mt-1 p-3 rounded-xl bg-secondary border border-border">
+                  <div className="mt-1 p-3 rounded-xl bg-white border border-border">
                     <h3 className="font-semibold text-sm text-foreground mb-1.5">Descrição</h3>
                     <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-line">{product.descricao}</p>
                   </div>
                 )}
 
-                {/* Payment — desktop only, below description */}
-                <div className="hidden md:flex gap-2 items-stretch p-3 rounded-xl bg-secondary divide-x divide-border">
-                  {/* PIX */}
-                  <div className="flex-1 flex flex-col items-center gap-1 px-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" className="w-6 h-6 text-muted-foreground" fill="currentColor">
-                      <path d="M 15 1.0996094 C 13.975 1.0996094 12.949922 1.4895313 12.169922 2.2695312 L 7.1894531 7.25 L 7.3398438 7.25 C 8.6098437 7.25 9.7992188 7.740625 10.699219 8.640625 L 14.189453 12.130859 C 14.639453 12.570859 15.360547 12.570859 15.810547 12.130859 L 19.300781 8.640625 C 20.200781 7.740625 21.390156 7.25 22.660156 7.25 L 22.810547 7.25 L 17.830078 2.2695312 C 17.050078 1.4895313 16.025 1.0996094 15 1.0996094 z M 5.6894531 8.75 L 2.2695312 12.169922 C 0.70953125 13.729922 0.70953125 16.270078 2.2695312 17.830078 L 5.6894531 21.25 L 7.3398438 21.25 C 8.2098438 21.25 9.030625 20.910781 9.640625 20.300781 L 13.130859 16.810547 C 14.160859 15.780547 15.839141 15.780547 16.869141 16.810547 L 20.359375 20.300781 C 20.969375 20.910781 21.790156 21.25 22.660156 21.25 L 24.310547 21.25 L 27.730469 17.830078 C 29.290469 16.270078 29.290469 13.729922 27.730469 12.169922 L 24.310547 8.75 L 22.660156 8.75 C 21.790156 8.75 20.969375 9.0892188 20.359375 9.6992188 L 16.869141 13.189453 C 16.359141 13.699453 15.68 13.960938 15 13.960938 C 14.32 13.960938 13.640859 13.699453 13.130859 13.189453 L 9.640625 9.6992188 C 9.030625 9.0892187 8.2098437 8.75 7.3398438 8.75 L 5.6894531 8.75 z M 15 17.539062 C 14.7075 17.539062 14.414453 17.649141 14.189453 17.869141 L 10.699219 21.359375 C 9.7992188 22.259375 8.6098437 22.75 7.3398438 22.75 L 7.1894531 22.75 L 12.169922 27.730469 C 13.729922 29.290469 16.270078 29.290469 17.830078 27.730469 L 22.810547 22.75 L 22.660156 22.75 C 21.390156 22.75 20.200781 22.259375 19.300781 21.359375 L 15.810547 17.869141 C 15.585547 17.649141 15.2925 17.539062 15 17.539062 z"/>
-                    </svg>
-                    <span className="text-[10px] text-foreground font-semibold">PIX</span>
-                    <span className="text-[9px] text-muted-foreground">3% off</span>
-                  </div>
-                  {/* Cartão */}
-                  <div className="flex-1 flex flex-col items-center gap-1 px-2">
-                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <rect x="2" y="5" width="20" height="14" rx="2" stroke="currentColor" strokeWidth="1.5" className="text-muted-foreground"/>
-                      <path d="M2 10h20" stroke="currentColor" strokeWidth="1.5" className="text-muted-foreground"/>
-                      <rect x="5" y="14" width="4" height="2" rx="0.5" fill="currentColor" className="text-muted-foreground"/>
-                    </svg>
-                    <span className="text-[10px] text-foreground font-semibold">Cartão 2x</span>
-                    <span className="text-[9px] text-muted-foreground">sem juros</span>
-                  </div>
-                  {/* Boleto */}
-                  <div className="flex-1 flex flex-col items-center gap-1 px-2">
-                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-                      <rect x="2" y="4" width="1.5" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="5" y="4" width="1" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="7.5" y="4" width="2" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="11" y="4" width="1" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="13.5" y="4" width="1.5" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="16.5" y="4" width="1" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="19" y="4" width="1.5" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="21" y="4" width="1" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                    </svg>
-                    <span className="text-[10px] text-foreground font-semibold">Boleto</span>
-                    <span className="text-[9px] text-muted-foreground">para PJ</span>
-                  </div>
-                </div>
               </div>
 
               {/* RIGHT: Info */}
@@ -553,9 +497,9 @@ const ProductDetail = () => {
                 {allVariants.length > 1 ? (
                   <TooltipProvider delayDuration={200}>
                     <div className="flex flex-col gap-2">
-                      <span className="text-foreground text-sm font-semibold">
-                        Cor: <span className="text-muted-foreground font-normal">{selectedVariant?.cor || product.cor || ''}</span>
-                        <span className="ml-1.5 text-xs text-muted-foreground">({allVariants.length} opções)</span>
+                      <span className="nome-produto text-[15px] text-foreground">
+                        Cor: {corLegivel(selectedVariant?.cor || product.cor)}
+                        <span className="ml-1.5 text-[13px] text-muted-foreground">({allVariants.length} opções)</span>
                       </span>
                       <div className="flex flex-wrap gap-2">
                         {allVariants.map((v) => {
@@ -620,16 +564,49 @@ const ProductDetail = () => {
                 ) : product.cor ? (
                   <div className="flex items-center gap-2">
                     <div className="w-5 h-5 rounded-full border border-border shrink-0" style={{ backgroundColor: getCorHex(product.cor) }} />
-                    <span className="text-foreground text-sm font-medium">{product.cor}</span>
+                    <span className="nome-produto text-foreground text-[15px]">{corLegivel(product.cor)}</span>
                   </div>
                 ) : null}
 
-                {/* Stock badge */}
-                {displayEstoque != null && displayEstoque > 0 ? (
-                  <span className="inline-flex items-center self-start gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-green-50 text-green-700 border border-green-200">
-                    <span className="w-1.5 h-1.5 rounded-full animate-pulse bg-green-500" /> Em estoque
-                  </span>
+                {/* Amostra virtual: cliente envia a logo, vê no produto e leva pro carrinho */}
+                {allImages.length > 0 && (amostra ? (
+                  <div className="flex items-center gap-3 py-1">
+                    <div
+                      className="w-14 h-14 rounded-xl border border-border bg-white overflow-hidden shrink-0"
+                      {...protecaoContainer}
+                    >
+                      <img
+                        src={amostra.image}
+                        alt="Amostra com a sua logo"
+                        draggable={false}
+                        className={`w-full h-full object-contain pointer-events-none transition-[filter] duration-100 ${printBloqueado ? "blur-md" : ""}`}
+                      />
+                    </div>
+                    <div className="nome-produto min-w-0 flex-1">
+                      <p className="text-[15px] text-foreground leading-tight">Sua Amostra Virtual está no carrinho</p>
+                      <p className="text-[13px] mt-1 text-muted-foreground">
+                        <button type="button" onClick={() => setPersonalizarAberto(true)} className="underline underline-offset-4 decoration-border hover:text-foreground">Gerar novamente</button>
+                        <span className="mx-2 text-border">|</span>
+                        <button type="button" onClick={() => removeItem(amostra.id)} className="underline underline-offset-4 decoration-border hover:text-foreground">Remover</button>
+                      </p>
+                    </div>
+                  </div>
                 ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPersonalizarAberto(true)}
+                    className="nome-produto group self-start inline-flex items-center gap-2.5 py-1 text-left"
+                  >
+                    <Sparkles className="w-[18px] h-[18px] text-green-cta shrink-0" strokeWidth={1.6} />
+                    <span className="text-[16px] text-foreground border-b border-foreground/25 group-hover:border-foreground transition-colors leading-snug">
+                      Crie sua Amostra Virtual
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" strokeWidth={1.6} />
+                  </button>
+                ))}
+
+                {/* Sem estoque: avisa; com estoque não mostra selo */}
+                {!(displayEstoque != null && displayEstoque > 0) && (
                   <span className="inline-flex items-center self-start gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-red-50 text-red-700 border border-red-200">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-700" /> Indisponível
                   </span>
@@ -640,10 +617,6 @@ const ProductDetail = () => {
                   return (
                     <div>
                       <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
-                      <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                        <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M9 21V9" /></svg>
-                        Pedido mínimo: 20 unidades
-                      </span>
                     </div>
                   );
                 })()}
@@ -712,25 +685,25 @@ const ProductDetail = () => {
                 {(product.altura || product.largura || product.profundidade || product.peso) && (
                   <div className="grid grid-cols-2 gap-2">
                     {product.altura != null && (
-                      <div className="flex items-center gap-2 p-2.5 rounded-lg bg-secondary border border-border min-w-0">
+                      <div className="flex items-center gap-2 p-2.5 rounded-lg bg-white border border-border min-w-0">
                         <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                         <div className="min-w-0"><span className="text-[10px] text-muted-foreground block">Altura</span><span className="text-foreground text-xs font-medium">{product.altura} cm</span></div>
                       </div>
                     )}
                     {product.largura != null && (
-                      <div className="flex items-center gap-2 p-2.5 rounded-lg bg-secondary border border-border min-w-0">
+                      <div className="flex items-center gap-2 p-2.5 rounded-lg bg-white border border-border min-w-0">
                         <MoveHorizontal className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                         <div className="min-w-0"><span className="text-[10px] text-muted-foreground block">Largura</span><span className="text-foreground text-xs font-medium">{product.largura} cm</span></div>
                       </div>
                     )}
                     {product.profundidade != null && (
-                      <div className="flex items-center gap-2 p-2.5 rounded-lg bg-secondary border border-border min-w-0">
+                      <div className="flex items-center gap-2 p-2.5 rounded-lg bg-white border border-border min-w-0">
                         <Ruler className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                         <div className="min-w-0"><span className="text-[10px] text-muted-foreground block">Comprimento</span><span className="text-foreground text-xs font-medium">{product.profundidade} cm</span></div>
                       </div>
                     )}
                     {product.peso != null && (
-                      <div className="flex items-center gap-2 p-2.5 rounded-lg bg-secondary border border-border min-w-0">
+                      <div className="flex items-center gap-2 p-2.5 rounded-lg bg-white border border-border min-w-0">
                         <Weight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                         <div className="min-w-0"><span className="text-[10px] text-muted-foreground block">Peso</span><span className="text-foreground text-xs font-medium">{product.peso} g</span></div>
                       </div>
@@ -742,17 +715,17 @@ const ProductDetail = () => {
                 {temPreco(product) && (
                   <div className="mt-1">
                     <h3 className="font-bold text-base text-foreground mb-2">Compre com desconto</h3>
-                    <div className="rounded-xl border border-border overflow-x-auto">
+                    <div className="rounded-xl border border-border bg-white overflow-x-auto">
                       <table className="w-full text-xs" style={{ minWidth: 280 }}>
                         <thead>
-                          <tr className="bg-secondary">
+                          <tr className="bg-white">
                             <th className="text-left px-3 py-2 text-muted-foreground font-medium whitespace-nowrap">Qtd</th>
                             <th className="text-left px-3 py-2 text-muted-foreground font-medium whitespace-nowrap">Preço/un</th>
                             <th className="text-left px-3 py-2 text-muted-foreground font-medium whitespace-nowrap">Economia</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {tableRows.map((row, i) => (
+                          {tableRows.map((row, i) => (!verMaisFaixas && row.qty > 200 && selectedRow < i) ? null : (
                             <tr
                               key={row.qty}
                               className="border-t border-border cursor-pointer hover:bg-secondary/50 transition-colors"
@@ -781,45 +754,18 @@ const ProductDetail = () => {
                         </tbody>
                       </table>
                     </div>
+                    {!verMaisFaixas && tableRows.some((r, i) => r.qty > 200 && selectedRow < i) && (
+                      <button
+                        type="button"
+                        onClick={() => setVerMaisFaixas(true)}
+                        className="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground underline underline-offset-4 decoration-border"
+                      >
+                        Ver mais quantidades <ChevronRight className="w-3.5 h-3.5 rotate-90" />
+                      </button>
+                    )}
                   </div>
                 )}
 
-                {/* Payment — mobile only (desktop version is in left column) */}
-                <div className="flex md:hidden gap-2 items-stretch p-3 rounded-xl bg-secondary divide-x divide-border">
-                  {/* PIX */}
-                  <div className="flex-1 flex flex-col items-center gap-1 px-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" className="w-6 h-6 text-muted-foreground" fill="currentColor">
-                      <path d="M 15 1.0996094 C 13.975 1.0996094 12.949922 1.4895313 12.169922 2.2695312 L 7.1894531 7.25 L 7.3398438 7.25 C 8.6098437 7.25 9.7992188 7.740625 10.699219 8.640625 L 14.189453 12.130859 C 14.639453 12.570859 15.360547 12.570859 15.810547 12.130859 L 19.300781 8.640625 C 20.200781 7.740625 21.390156 7.25 22.660156 7.25 L 22.810547 7.25 L 17.830078 2.2695312 C 17.050078 1.4895313 16.025 1.0996094 15 1.0996094 z M 5.6894531 8.75 L 2.2695312 12.169922 C 0.70953125 13.729922 0.70953125 16.270078 2.2695312 17.830078 L 5.6894531 21.25 L 7.3398438 21.25 C 8.2098438 21.25 9.030625 20.910781 9.640625 20.300781 L 13.130859 16.810547 C 14.160859 15.780547 15.839141 15.780547 16.869141 16.810547 L 20.359375 20.300781 C 20.969375 20.910781 21.790156 21.25 22.660156 21.25 L 24.310547 21.25 L 27.730469 17.830078 C 29.290469 16.270078 29.290469 13.729922 27.730469 12.169922 L 24.310547 8.75 L 22.660156 8.75 C 21.790156 8.75 20.969375 9.0892188 20.359375 9.6992188 L 16.869141 13.189453 C 16.359141 13.699453 15.68 13.960938 15 13.960938 C 14.32 13.960938 13.640859 13.699453 13.130859 13.189453 L 9.640625 9.6992188 C 9.030625 9.0892187 8.2098437 8.75 7.3398438 8.75 L 5.6894531 8.75 z M 15 17.539062 C 14.7075 17.539062 14.414453 17.649141 14.189453 17.869141 L 10.699219 21.359375 C 9.7992188 22.259375 8.6098437 22.75 7.3398438 22.75 L 7.1894531 22.75 L 12.169922 27.730469 C 13.729922 29.290469 16.270078 29.290469 17.830078 27.730469 L 22.810547 22.75 L 22.660156 22.75 C 21.390156 22.75 20.200781 22.259375 19.300781 21.359375 L 15.810547 17.869141 C 15.585547 17.649141 15.2925 17.539062 15 17.539062 z"/>
-                    </svg>
-                    <span className="text-[10px] text-foreground font-semibold">PIX</span>
-                    <span className="text-[9px] text-muted-foreground">3% off</span>
-                  </div>
-                  {/* Cartão */}
-                  <div className="flex-1 flex flex-col items-center gap-1 px-2">
-                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <rect x="2" y="5" width="20" height="14" rx="2" stroke="currentColor" strokeWidth="1.5" className="text-muted-foreground"/>
-                      <path d="M2 10h20" stroke="currentColor" strokeWidth="1.5" className="text-muted-foreground"/>
-                      <rect x="5" y="14" width="4" height="2" rx="0.5" fill="currentColor" className="text-muted-foreground"/>
-                    </svg>
-                    <span className="text-[10px] text-foreground font-semibold">Cartão 2x</span>
-                    <span className="text-[9px] text-muted-foreground">sem juros</span>
-                  </div>
-                  {/* Boleto */}
-                  <div className="flex-1 flex flex-col items-center gap-1 px-2">
-                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-                      <rect x="2" y="4" width="1.5" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="5" y="4" width="1" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="7.5" y="4" width="2" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="11" y="4" width="1" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="13.5" y="4" width="1.5" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="16.5" y="4" width="1" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="19" y="4" width="1.5" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                      <rect x="21" y="4" width="1" height="16" rx="0.5" className="text-muted-foreground" fill="currentColor"/>
-                    </svg>
-                    <span className="text-[10px] text-foreground font-semibold">Boleto</span>
-                    <span className="text-[9px] text-muted-foreground">para PJ</span>
-                  </div>
-                </div>
 
               </div>
             </div>

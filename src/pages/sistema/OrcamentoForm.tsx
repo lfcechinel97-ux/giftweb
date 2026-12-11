@@ -19,6 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { Truck } from "lucide-react";
 import { semAcento } from "@/utils/semAcento";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 // jsPDF (~400 KB) só é baixado quando o PDF é gerado, não ao abrir a tela.
 const gerarPDFOrcamento = (...args: Parameters<typeof import("./pdf").gerarPDFOrcamento>) =>
@@ -709,7 +710,7 @@ export const OrcamentoForm: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between">
                         <div>
-                          <p className="font-medium truncate">{item.nome}</p>
+                          <p className="font-medium truncate">{nomeProduto(item.nome)}</p>
                           <p className="text-sm text-gray-500">{item.codigoComposto}</p>
                           {resumoPersonalizacao(item) ? (
                             <p className="text-xs font-medium text-primary mt-0.5">{resumoPersonalizacao(item)}</p>
@@ -875,7 +876,7 @@ export const OrcamentoForm: React.FC = () => {
                           const temBase = sugestao && (sugestao.altura || sugestao.largura || sugestao.comprimento || sugestao.pesoKg);
                           return (
                             <div key={item.id} className="border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
-                              <span className="font-medium">{item.nome}</span>{" "}
+                              <span className="font-medium">{nomeProduto(item.nome)}</span>{" "}
                               <span className="text-gray-400">x{item.quantidade}</span>
                               {temBase && (
                                 <span className="text-gray-400">
@@ -1424,9 +1425,10 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
     const codigoComposto = variant
       ? (variant.codigo_amigavel || `${selectedProduct.codigo_amigavel}-${variant.cor || variant.slug}`)
       : (selectedProduct.codigo_amigavel || selectedProduct.slug);
+    // Nome sem caps lock (a XBZ manda tudo em maiúsculas): sai assim no PDF.
     const nome = variant
-      ? `${selectedProduct.nome} - ${variant.cor || variant.codigo_amigavel || variant.slug}`
-      : selectedProduct.nome;
+      ? `${nomeProduto(selectedProduct.nome)} - ${nomeProduto(variant.cor || variant.codigo_amigavel || variant.slug)}`
+      : nomeProduto(selectedProduct.nome);
     const imagem = mockupImagem || variant?.image_url || variant?.image || selectedProduct.image_url;
 
     const newItem: QuoteItem = {
@@ -1505,7 +1507,7 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="font-medium text-sm truncate">
-                              {p.nome}
+                              {nomeProduto(p.nome)}
                               {p.is_custom && <span className="ml-2 inline-block text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-normal align-middle">Personalizado</span>}
                             {p.recente && <span className="ml-2 inline-block text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-normal align-middle">Recente</span>}
                             {(p.vezes_orcado ?? 0) > 0 && <span className="ml-2 inline-block text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-normal align-middle">Orçado {p.vezes_orcado}×</span>}
@@ -1548,7 +1550,7 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium">{selectedProduct.nome}</p>
+                      <p className="font-medium">{nomeProduto(selectedProduct.nome)}</p>
                       <p className="text-sm text-gray-500">{selectedProduct.codigo_amigavel || selectedProduct.slug}</p>
                       <button
                         onClick={() => { setSelectedProduct(null); setSelectedVariant(null); }}
