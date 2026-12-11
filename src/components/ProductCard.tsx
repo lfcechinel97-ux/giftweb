@@ -10,6 +10,7 @@ import { getCorHex, isLightColor } from "@/utils/colorHex";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 interface VariantJson {
   slug: string;
@@ -166,9 +167,10 @@ const ProductCard = ({ nome, slug, image_url, image_urls, cor, preco_base, preco
   const href = slug ? `/produto/${slug}` : `/produto/${codigo_amigavel}`;
 
   const hasVariants = variantes && variantes.length > 0;
-  const rawColorOptions = hasVariants
+  // Cores sem estoque não aparecem.
+  const rawColorOptions = (hasVariants
     ? [{ slug: slug || codigo_amigavel, cor: cor || '', image: image_url || '', estoque: estoque ?? 0, codigo_amigavel }, ...variantes]
-    : [];
+    : []).filter((v) => (v.estoque ?? 0) > 0);
   // Sort: in-stock first, keeping relative order
   const allColorOptions = [...rawColorOptions].sort((a, b) => {
     const aIn = (a.estoque ?? 0) > 0 ? 1 : 0;
@@ -216,7 +218,7 @@ const ProductCard = ({ nome, slug, image_url, image_urls, cor, preco_base, preco
 
       <div className="p-3 sm:p-4 flex flex-col gap-1.5">
         <Link to={href}>
-          <h4 className="font-bold text-foreground text-[15px] leading-tight line-clamp-2">{nome}</h4>
+          <h4 className="nome-produto text-foreground text-[15px] leading-tight line-clamp-2">{nomeProduto(nome)}</h4>
         </Link>
 
         {/* Color variant dots */}

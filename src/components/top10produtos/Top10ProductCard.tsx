@@ -5,6 +5,7 @@ import { formatarBRL } from "@/utils/price";
 import { precoUnitario, temPreco } from "@/utils/precoVenda";
 import { getCorHex } from "@/utils/colorHex";
 import type { Top10Produto } from "@/hooks/useTop10Xbz";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 export interface Top10AddExtras {
   sku?: string;
@@ -87,8 +88,8 @@ const Top10ProductCard = ({ product, rank, onAdd, onOpen }: Props) => {
 
       <div className="mt-3 md:mt-4 px-0.5 md:px-1 flex flex-col flex-1">
         <button type="button" onClick={open} className="text-left w-full">
-          <h3 className="font-normal text-navy leading-snug tracking-tight hover:text-green-cta transition-colors line-clamp-2 text-[13px] md:text-base">
-            {nome}
+          <h3 className="nome-produto text-navy leading-snug tracking-tight hover:text-green-cta transition-colors line-clamp-2 text-[13px] md:text-base">
+            {nomeProduto(nome)}
           </h3>
         </button>
         <span className="mt-1 block text-[10px] uppercase tracking-[0.18em] text-slate-400 font-light">

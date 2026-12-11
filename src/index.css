@@ -437,3 +437,10 @@ input[type="range"]::-moz-range-thumb {
   background: var(--gw-sidebar-active) !important;
   box-shadow: 0 2px 8px rgba(37, 99, 235, .35);
 }
+
+/* Nome do produto no site e no catálogo: Manrope, sem negrito (o texto vem de nomeProduto()). */
+.nome-produto {
+  font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}

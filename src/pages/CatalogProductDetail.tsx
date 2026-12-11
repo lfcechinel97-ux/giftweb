@@ -4,7 +4,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
 import { formatarBRL, formatPercent2 } from "@/utils/price";
-import { linhasDePreco, precoMinimo, precoUnitario, temPreco } from "@/utils/precoVenda";
+import { linhasDePreco, precoUnitario, temPreco } from "@/utils/precoVenda";
 import { COLUNAS_PRODUTO_PUBLICO, type ProdutoPublico } from "@/utils/colunasProdutoPublico";
 import { getCorHex } from "@/utils/colorHex";
 import { WHATSAPP_NUMBER } from "@/config/site";
@@ -17,6 +17,8 @@ import { useQuotation } from "@/contexts/QuotationContext";
 import { toast } from "sonner";
 import { Minus, Plus, X, Ruler, Weight, ArrowUpDown, MoveHorizontal, ZoomIn, ChevronLeft, ChevronRight, ShoppingCart, ArrowLeft, Send } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
+import { nomeProduto } from "@/utils/nomeProduto";
+import TabelaFaixas from "@/components/TabelaFaixas";
 
 type Product = ProdutoPublico;
 
@@ -181,8 +183,9 @@ const CatalogProductDetail = () => {
         });
       }
     }
-    return merged;
-  }, [product, currentVariantData]);
+    // Cor sem estoque não aparece (só a que está aberta, se for o caso).
+    return merged.filter((v) => (v.estoque ?? 1) > 0 || v.slug === slug);
+  }, [product, currentVariantData, slug]);
 
   const activeVariantSlug = selectedVariant?.slug || product?.slug || '';
 
@@ -199,10 +202,9 @@ const CatalogProductDetail = () => {
 
   const displayCodigo = selectedVariant?.codigo_amigavel || product?.codigo_amigavel || '';
   const displayEstoque = selectedVariant?.estoque ?? product?.estoque;
-  const displayNome = product?.nome || '';
+  const displayNome = nomeProduto(product?.nome);
 
   const precoAtual = precoUnitario(product, qty);
-  const precoMin = precoMinimo(product);
 
   const tableRows = useMemo(
     () => linhasDePreco(product, QUANTITIES),
@@ -264,7 +266,7 @@ const CatalogProductDetail = () => {
   return (
     <>
       <Helmet>
-        <title>{product.nome} | Catálogo Gift Web</title>
+        <title>{displayNome} | Catálogo Gift Web</title>
         <meta name="robots" content="noindex,nofollow" />
       </Helmet>
 
@@ -372,17 +374,16 @@ const CatalogProductDetail = () => {
               {/* RIGHT column */}
               <div className="flex flex-col gap-3 w-full min-w-0">
                 {/* Name */}
-                <h1 className="font-black text-xl md:text-2xl leading-snug text-[#0F172A] break-words">{displayNome}</h1>
+                <h1 className="nome-produto text-2xl md:text-[28px] leading-snug text-[#0F172A] break-words">{displayNome}</h1>
 
                 {/* Price — mobile only (right after title) */}
                 {temPreco(product) && (() => {
-                  const precoPix = precoMin * 0.97;
-                  const parcela2x = precoMin / 2;
+                  const precoPix = precoAtual * 0.97;
+                  const parcela2x = precoAtual / 2;
                   return (
                     <div className="md:hidden">
-                      <span className="text-[#22C55E] font-bold text-lg block leading-tight">
-                        A partir de {formatarBRL(precoMin)} / unidade
-                      </span>
+                      <p className="text-xs text-[#64748B] mb-1.5">Preço por unidade</p>
+                      <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
                       <p className="text-[#64748B] text-xs mt-1">💲 No PIX: {formatarBRL(precoPix)} (economia de 3%)</p>
                       <p className="text-[#64748B] text-xs">ou 2x de {formatarBRL(parcela2x)} sem juros no cartão</p>
                       <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
@@ -479,13 +480,12 @@ const CatalogProductDetail = () => {
 
                 {/* Price — desktop only */}
                 {temPreco(product) && (() => {
-                  const precoPix = precoMin * 0.97;
-                  const parcela2x = precoMin / 2;
+                  const precoPix = precoAtual * 0.97;
+                  const parcela2x = precoAtual / 2;
                   return (
                     <div className="hidden md:block">
-                      <span className="text-[#22C55E] font-bold text-lg md:text-xl block leading-tight">
-                        A partir de {formatarBRL(precoMin)} / unidade
-                      </span>
+                      <p className="text-xs text-[#64748B] mb-1.5">Preço por unidade</p>
+                      <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
                       <p className="text-[#64748B] text-xs mt-1">💲 No PIX: {formatarBRL(precoPix)} (economia de 3%)</p>
                       <p className="text-[#64748B] text-xs">ou 2x de {formatarBRL(parcela2x)} sem juros no cartão</p>
                       <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">

@@ -7,6 +7,7 @@ import { getCorHex } from "@/utils/colorHex";
 import { useTopCart } from "@/contexts/TopProdutosCart";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { Top10Produto } from "@/hooks/useTop10Xbz";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 const TIERS = [20, 50, 100];
 const MIN = 20;
@@ -129,8 +130,8 @@ const Top10ProductModal = ({ product, onClose }: Props) => {
         </div>
 
         <div className="md:w-2/5 flex flex-col p-6 md:p-8 overflow-y-auto">
-          <h2 className="text-2xl md:text-3xl font-light text-navy leading-tight tracking-tight">
-            {product.nome}
+          <h2 className="nome-produto text-2xl md:text-3xl text-navy leading-tight tracking-tight">
+            {nomeProduto(product.nome)}
           </h2>
           <span className="mt-2 text-[11px] uppercase tracking-[0.2em] text-slate-400 font-light">
             SKU {product.codigo_amigavel}

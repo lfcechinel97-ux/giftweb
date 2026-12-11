@@ -4,6 +4,7 @@ import { Minus, Plus, Trash2, ShoppingBag, Send } from "lucide-react";
 import { useQuotation, unitarioDoItem, type QuotationItem } from "@/contexts/QuotationContext";
 import { formatarBRL } from "@/utils/price";
 import { WHATSAPP_NUMBER, WHATSAPP_REDIRECT_URL } from "@/config/site";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /** Pedido mínimo do site e passo do +/- (o mesmo da página do produto). */
 const QTD_MINIMA = 20;
@@ -112,7 +113,7 @@ const QuotationDrawer = () => {
                   <div key={item.id} className="flex gap-3 p-3 rounded-xl bg-card border border-border">
                     <img src={item.image} alt={item.name} className="w-16 h-16 rounded-lg object-cover shrink-0" />
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-foreground line-clamp-2">{item.name}</p>
+                      <p className="nome-produto text-sm text-foreground line-clamp-2">{nomeProduto(item.name)}</p>
                       <p className="text-xs text-muted-foreground">{item.codigo_amigavel}</p>
                       <div className="flex items-center gap-2 mt-2">
                         <button

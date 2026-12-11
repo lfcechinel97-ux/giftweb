@@ -7,6 +7,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { TOPPRODUTOS_CATEGORIAS } from "@/hooks/useCuratedTopProdutos";
 import type { CuratedProduct } from "@/hooks/useCuratedTopProdutos";
 import { getCorHex } from "@/utils/colorHex";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 const TIERS: Array<{ qty: number; discount: number }> = [
   { qty: 20, discount: 0 },
@@ -196,8 +197,8 @@ const TopProductModal = ({ product, onClose }: Props) => {
 
         {/* Info */}
         <div className="md:w-2/5 flex flex-col p-6 md:p-8 overflow-y-auto">
-          <h2 className="text-2xl md:text-3xl font-light text-navy leading-tight tracking-tight">
-            {product.nome}
+          <h2 className="nome-produto text-2xl md:text-3xl text-navy leading-tight tracking-tight">
+            {nomeProduto(product.nome)}
           </h2>
 
           {/* Tabela de preços por faixa */}
