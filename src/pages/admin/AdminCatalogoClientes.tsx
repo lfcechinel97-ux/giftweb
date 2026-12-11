@@ -9,6 +9,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { CAMPOS_FAIXA, QTD_PADRAO, brl, faixasDoProduto } from "@/lib/catalogoPrecos";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 export interface CorVariacao {
   n: string;
@@ -283,8 +284,8 @@ export default function AdminCatalogoClientes() {
               </div>
               <div className="flex-1 min-w-0 flex flex-col">
                 <div className="flex items-start gap-1">
-                  <p className="text-sm font-medium leading-tight line-clamp-2 flex-1">
-                    {item.nome}
+                  <p className="nome-produto text-sm font-medium leading-tight line-clamp-2 flex-1">
+                    {nomeProduto(item.nome)}
                   </p>
                   {item.destaque && (
                     <Star className="h-3.5 w-3.5 text-amber-500 fill-amber-500 shrink-0" />

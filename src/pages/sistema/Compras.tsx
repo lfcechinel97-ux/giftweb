@@ -20,6 +20,7 @@ import { variacaoDoItem } from "./ordemProducaoPDF";
 import { ehTagCompra } from "@/lib/tagsPcp";
 import ConferenciaCompra, { ImpressoChip, ROTULO_STATUS, StatusCompraChip, statusCompra, type CompraConferivel, type StatusCompra } from "./compras/ConferenciaCompra";
 import { semAcento } from "@/utils/semAcento";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /* Compras: tudo que está em "Aguardando Mercadoria" no PCP.
    - Aba "A comprar": marca os produtos comprados (caixinha) e registra a
@@ -591,8 +592,8 @@ export default function Compras() {
                     <div className="px-2.5 pt-2 pb-2.5 text-center border-t border-[var(--gw-border)]">
                       <p className="gw-body text-[22px] font-extrabold text-[#0F172A] leading-none">{r.quantidade ?? 0}</p>
                       <p className="gw-meta text-[10.5px] mb-1.5">unidades</p>
-                      <p className="gw-body text-[13px] font-semibold text-[#0F172A] leading-tight truncate" title={r.produto_nome || "—"}>
-                        {r.produto_nome || "—"}
+                      <p className="nome-produto gw-body text-[13px] font-semibold text-[#0F172A] leading-tight truncate" title={r.produto_nome || "—"}>
+                        {nomeProduto(r.produto_nome) || "—"}
                       </p>
                       <p className="gw-meta text-[11px] flex items-center justify-center gap-1 mt-0.5">
                         <OrderNumber value={r.pedido_numero} className="text-[11px]" />
@@ -717,7 +718,7 @@ export default function Compras() {
                     <td className="px-2 py-1.5">
                       {l.producaoId ? (
                         <>
-                          <p className="font-semibold truncate max-w-[300px]">{l.produto}</p>
+                          <p className="nome-produto font-semibold truncate max-w-[300px]">{nomeProduto(l.produto)}</p>
                           <p className="gw-meta text-[11px]">{[l.sku, l.variacao].filter(Boolean).join(" · ")}</p>
                           <p className="gw-meta text-[11px]">#{l.pedidoNumero} · {l.cliente || "—"}</p>
                         </>

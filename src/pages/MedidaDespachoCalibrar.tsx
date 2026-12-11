@@ -15,6 +15,7 @@ import BuscaProduto from "./medidaDespacho/BuscaProduto";
 import Cabecalho from "./medidaDespacho/Cabecalho";
 import { estimarDespacho, novaLinha, resolverLinha, useContexto, useDadosDespacho, type Contexto } from "./medidaDespacho/estado";
 import { AZUL, BadgeConfianca, BadgeFonte, Bloco, CampoNumero, Rotulo, fmtN, inputCls, lerNum } from "./medidaDespacho/ui";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /* Calibração: despachos reais → medidas calibradas por produto e erro do modelo.
    Qualquer pessoa da equipe registra e valida. Detalhes em src/lib/medidaDespacho/README.md */
@@ -152,7 +153,7 @@ function Registrar({ ctx, carregando, produtos }: { ctx: Contexto; carregando: b
               return (
                 <li key={i.uid} className="flex items-center gap-2 rounded-lg border border-slate-200 p-2">
                   <span className="font-mono text-[12px] font-bold text-slate-500">{i.codigo}</span>
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-slate-800">{p?.nome}</span>
+                  <span className="nome-produto min-w-0 flex-1 truncate text-[14px] text-slate-800">{nomeProduto(p?.nome)}</span>
                   <input inputMode="numeric" value={i.qtd} placeholder="Qtd" onChange={(e) => setItens((l) => l.map((x) => (x.uid === i.uid ? { ...x, qtd: e.target.value } : x)))} className={inputCls(!lerNum(i.qtd), true) + " w-24 text-right"} />
                   <button type="button" onClick={() => setItens((l) => l.filter((x) => x.uid !== i.uid))} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-red-600" aria-label="Remover"><Trash2 className="h-4 w-4" /></button>
                 </li>

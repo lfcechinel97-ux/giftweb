@@ -50,6 +50,7 @@ import {
   COLUNAS_PRODUZIR, classificarProducao, type LocalProducao,
 } from "@/lib/pcpRegras";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 
 /* ── Types ───────────────────────────────────────────────────────────────── */
@@ -700,7 +701,7 @@ function PcpPedidoCard({
           ) : (
             <ul className="gw-body text-[12px] text-[var(--gw-text-secondary)] space-y-0.5">
               {rows.slice(0, 3).map(r => (
-                <li key={r.producao_id} className="truncate">• {r.produto_nome || "—"}</li>
+                <li key={r.producao_id} className="truncate">• <span className="nome-produto">{nomeProduto(r.produto_nome) || "—"}</span></li>
               ))}
               {rows.length > 3 && <li className="font-semibold">+{rows.length - 3} produto(s)</li>}
             </ul>
@@ -1160,11 +1161,11 @@ function PcpCard({
       )}
       <div className="px-3 pb-2 flex flex-col gap-0.5">
         <p
-          className="gw-body text-[13px] font-semibold text-[#0F172A] leading-tight"
+          className="nome-produto gw-body text-[13px] font-semibold text-[#0F172A] leading-tight"
           style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
           title={row.produto_nome || undefined}
         >
-          {row.produto_nome || "—"}
+          {nomeProduto(row.produto_nome) || "—"}
         </p>
         {!comFotos && (
           <div className="flex items-center gap-2">
@@ -3655,7 +3656,7 @@ export default function PCP() {
                     )}
 
                   <div className="mt-4 space-y-3">
-                    <p className="gw-title text-[15px]">{detalhe.produto_nome || "—"}</p>
+                    <p className="nome-produto gw-title text-[15px]">{nomeProduto(detalhe.produto_nome) || "—"}</p>
                     <div className="grid grid-cols-2 gap-3">
                       {[
                         ["Quantidade", `${detalhe.quantidade ?? 0} un`],
@@ -4412,7 +4413,7 @@ export default function PCP() {
                       return novo;
                     })}
                   />
-                  {item.produto_nome} — {item.quantidade} un.
+                  <span className="nome-produto">{nomeProduto(item.produto_nome)}</span> — {item.quantidade} un.
                 </label>
               ))}
             </div>
@@ -4439,7 +4440,7 @@ export default function PCP() {
               <div className="flex items-center gap-2 bg-muted rounded-lg px-3 py-2">
                 <Layers className="h-4 w-4 text-muted-foreground shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground truncate">{galpaoTerceirizadaModal.row.produto_nome}</p>
+                  <p className="nome-produto text-sm font-medium text-foreground truncate">{nomeProduto(galpaoTerceirizadaModal.row.produto_nome)}</p>
                   <p className="text-xs text-muted-foreground">
                     Pedido {galpaoTerceirizadaModal.row.pedido_numero} · {galpaoTerceirizadaModal.row.cliente}
                   </p>
@@ -4736,7 +4737,7 @@ export default function PCP() {
           </DialogHeader>
           <div className="space-y-2 py-1">
             <p className="text-[12px] text-[var(--gw-text-muted)]">
-              {recusaModal?.produto_nome} — o motivo fica registrado como observação deste produto no pedido.
+              <span className="nome-produto">{nomeProduto(recusaModal?.produto_nome)}</span> — o motivo fica registrado como observação deste produto no pedido.
             </p>
             <Label>Motivo da recusa <span className="text-[var(--gw-danger)]">*</span></Label>
             <Textarea
@@ -4792,7 +4793,7 @@ export default function PCP() {
                         onClick={() => usarVolumeDeItemIrmao(irmao)}
                         disabled={expedicaoSaving}
                       >
-                        Já preenchido — mesma caixa de "{irmao.produto_nome}"
+                        Já preenchido — mesma caixa de "<span className="nome-produto">{nomeProduto(irmao.produto_nome)}</span>"
                       </Button>
                     ))}
                   </div>

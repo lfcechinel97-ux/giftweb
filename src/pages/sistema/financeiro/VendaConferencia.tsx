@@ -15,6 +15,7 @@ import {
   fetchVendaDetalhe, salvarItemVenda, salvarVenda, salvarCustoProduto,
 } from "./api";
 import type { VendaDetalhe, VendaItem } from "./types";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const brl = (v: number) => BRL.format(Number.isFinite(v) ? v : 0);
@@ -274,8 +275,8 @@ export default function VendaConferencia({ vendaId, onOpenChange, onSalvo }: Pro
                     return (
                       <tr key={item.id} style={{ borderTop: "1px solid var(--gw-border)" }}>
                         <td className="p-2 max-w-[260px]">
-                          <div className="truncate" title={item.produto_nome ?? ""}>
-                            {item.produto_nome ?? "—"}
+                          <div className="nome-produto truncate" title={item.produto_nome ?? ""}>
+                            {nomeProduto(item.produto_nome) || "—"}
                           </div>
                           <div className="flex items-center gap-2 mt-0.5">
                             {calc.semCusto ? (

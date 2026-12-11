@@ -6,6 +6,7 @@ import { formatarTokens, listarGeracoes, nomeModelo, type Geracao } from "./hist
 import { aplicarMarcaDagua } from "./marcaDagua";
 import { baixarImagem } from "./baixarImagem";
 import { custoReais, formatarReais, gastoDoMes, type TarifaIa } from "./custoIa";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 interface Props {
   geracoes: Geracao[];
@@ -125,7 +126,7 @@ export default function HistoricoGeracoes({ geracoes: todas, carregando: carrega
                 {g.imagemUrl && <img src={g.imagemUrl} alt="" className="w-full h-full object-cover" loading="lazy" />}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[var(--gw-text)] truncate">{g.produto_nome || "Produto"}</p>
+                <p className="nome-produto text-xs font-semibold text-[var(--gw-text)] truncate">{nomeProduto(g.produto_nome) || "Produto"}</p>
                 {g.cliente && (
                   <p className="text-[11px] font-medium text-[var(--gw-text-secondary)] truncate flex items-center gap-1 mt-0.5">
                     <UserRound className="w-3 h-3 shrink-0" /> {g.cliente}
@@ -175,7 +176,7 @@ function VisualizadorGeracao({ geracao, isAdmin, tarifa, onFechar }: { geracao: 
         <div className="flex items-start justify-between mb-3">
           <div>
             <p className="text-sm font-bold text-[var(--gw-text)]">
-              {geracao.produto_nome}
+              <span className="nome-produto">{nomeProduto(geracao.produto_nome)}</span>
               {geracao.cliente && <span className="font-medium text-[var(--gw-text-secondary)]"> · {geracao.cliente}</span>}
             </p>
             <p className="text-xs text-[var(--gw-text-muted)]">

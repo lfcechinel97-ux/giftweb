@@ -10,6 +10,7 @@ import { aplicarMarcaDagua } from "./marcaDagua";
 import { baixarImagem } from "./baixarImagem";
 import { formatarTokens, nomeModelo, type Geracao } from "./historico";
 import { custoReais, formatarReais, type TarifaIa } from "./custoIa";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 interface Props {
   produto: ProdutoMockup;
@@ -131,7 +132,7 @@ export default function EtapaGeracaoFinal({ produto, composicaoUrl, logoUrl, tec
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className={ui.titulo}>Mockup final</h2>
-            <p className={ui.subtitulo}>{produto.nome} · {produto.codigoAmigavel}{colarPorCima && extras.length > 0 && <> + {extras.map((e) => e.produto.nome).join(" + ")}</>}{cliente && <> · <span className="font-semibold text-[var(--gw-text-secondary)]">{cliente}</span></>}</p>
+            <p className={ui.subtitulo}><span className="nome-produto">{nomeProduto(produto.nome)}</span> · {produto.codigoAmigavel}{colarPorCima && extras.length > 0 && <> + {extras.map((e) => nomeProduto(e.produto.nome)).join(" + ")}</>}{cliente && <> · <span className="font-semibold text-[var(--gw-text-secondary)]">{cliente}</span></>}</p>
           </div>
           <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${cor.fundo} ${cor.texto}`}>
             <span className={`w-2 h-2 rounded-full bg-gradient-to-br ${cor.solido}`} />

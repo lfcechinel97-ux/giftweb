@@ -3,6 +3,7 @@ import { Search, ImageIcon, ArrowLeft, ArrowRight, Clock, Loader2, Package } fro
 import { useSistemaProducts, type SistemaProduct } from "@/pages/sistema/useSistemaProducts";
 import type { ProdutoMockup } from "./types";
 import { ui } from "./ui";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 interface Props {
   onSelecionar: (produto: ProdutoMockup) => void;
@@ -100,7 +101,7 @@ export default function EtapaProduto({ onSelecionar, recentes, carregandoRecente
           >
             <ArrowLeft className="w-4 h-4" /> Voltar à busca
           </button>
-          <h2 className={ui.titulo}>{grupo.parent.nome}</h2>
+          <h2 className={ui.titulo}><span className="nome-produto">{nomeProduto(grupo.parent.nome)}</span></h2>
           <p className="text-xs font-mono text-[var(--gw-text-muted)] mt-1">{grupo.parent.codigo_amigavel}</p>
 
           {candidatos.length > 1 && (
@@ -165,7 +166,7 @@ export default function EtapaProduto({ onSelecionar, recentes, carregandoRecente
           ? <img src={p.image_url} alt="" className="w-full h-full object-contain p-2 transition-transform group-hover:scale-105" />
           : <ImageIcon className="w-6 h-6 text-[var(--gw-border-strong)]" />}
       </div>
-      <p className="text-xs font-semibold text-[var(--gw-text)] truncate px-0.5">{p.nome}</p>
+      <p className="nome-produto text-xs font-semibold text-[var(--gw-text)] truncate px-0.5">{nomeProduto(p.nome)}</p>
       <p className="text-[11px] font-mono text-[var(--gw-text-muted)] px-0.5">{p.codigo_amigavel}</p>
       {abrindo === p.id && (
         <div className="absolute inset-0 rounded-2xl bg-white/70 flex items-center justify-center">

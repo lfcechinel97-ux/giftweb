@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Download, MoveHorizontal, MoveVertical, Package } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /* Página PÚBLICA (sem login) da ordem de produção terceirizada. Lê só o
    retrato congelado do link via sistema_op_terceirizada_publica — nada do
@@ -136,7 +137,7 @@ export default function OpTerceirizada() {
 
           <div className="space-y-5">
             <section className="bg-white rounded-2xl border border-[#D9E0E8] p-5 space-y-4">
-              <h2 className="text-lg font-bold" style={{ color: AZUL_ESCURO }}>{c.produto_nome}</h2>
+              <h2 className="nome-produto text-lg font-bold" style={{ color: AZUL_ESCURO }}>{nomeProduto(c.produto_nome)}</h2>
               <div>
                 <p className="text-[11px] font-bold tracking-wider text-slate-500">QUANTIDADE</p>
                 <p className="text-2xl font-extrabold" style={{ color: AZUL }}>{c.quantidade ?? "—"} un.</p>

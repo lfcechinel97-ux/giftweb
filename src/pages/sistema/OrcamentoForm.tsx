@@ -710,7 +710,7 @@ export const OrcamentoForm: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between">
                         <div>
-                          <p className="font-medium truncate">{nomeProduto(item.nome)}</p>
+                          <p className="nome-produto font-medium truncate">{nomeProduto(item.nome)}</p>
                           <p className="text-sm text-gray-500">{item.codigoComposto}</p>
                           {resumoPersonalizacao(item) ? (
                             <p className="text-xs font-medium text-primary mt-0.5">{resumoPersonalizacao(item)}</p>
@@ -876,7 +876,7 @@ export const OrcamentoForm: React.FC = () => {
                           const temBase = sugestao && (sugestao.altura || sugestao.largura || sugestao.comprimento || sugestao.pesoKg);
                           return (
                             <div key={item.id} className="border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
-                              <span className="font-medium">{nomeProduto(item.nome)}</span>{" "}
+                              <span className="nome-produto font-medium">{nomeProduto(item.nome)}</span>{" "}
                               <span className="text-gray-400">x{item.quantidade}</span>
                               {temBase && (
                                 <span className="text-gray-400">
@@ -1506,7 +1506,7 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="font-medium text-sm truncate">
+                            <p className="nome-produto font-medium text-sm truncate">
                               {nomeProduto(p.nome)}
                               {p.is_custom && <span className="ml-2 inline-block text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-normal align-middle">Personalizado</span>}
                             {p.recente && <span className="ml-2 inline-block text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-normal align-middle">Recente</span>}
@@ -1550,7 +1550,7 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium">{nomeProduto(selectedProduct.nome)}</p>
+                      <p className="nome-produto font-medium">{nomeProduto(selectedProduct.nome)}</p>
                       <p className="text-sm text-gray-500">{selectedProduct.codigo_amigavel || selectedProduct.slug}</p>
                       <button
                         onClick={() => { setSelectedProduct(null); setSelectedVariant(null); }}

@@ -37,6 +37,7 @@ import RecorteQuadrado from "@/components/sistema/RecorteQuadrado";
 import { useUserRole } from "@/hooks/useUserRole";
 import { resumoPersonalizacao } from "@/lib/personalizacao";
 import { artesDoItem, comArtes, type ArteAnexo } from "@/lib/artesItem";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 const brl = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -910,8 +911,8 @@ const PedidoForm: React.FC = () => {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="truncate text-[14.5px] font-bold" style={{ color: COR.navy, fontFamily: "'Manrope', system-ui, sans-serif" }}>
-                          {item.nome}
+                        <span className="nome-produto truncate text-[14.5px] font-bold" style={{ color: COR.navy, fontFamily: "'Manrope', system-ui, sans-serif" }}>
+                          {nomeProduto(item.nome)}
                         </span>
                         {item.varianteSlug && (
                           <span className="gw-meta text-[11px] px-1.5 py-0.5 rounded shrink-0" style={{ border: "1px solid #D9DEE5" }}>

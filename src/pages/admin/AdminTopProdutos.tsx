@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { Pencil, Trash2, Plus, Upload, X } from "lucide-react";
 import { TOPPRODUTOS_CATEGORIAS } from "@/hooks/useCuratedTopProdutos";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 type Cor = { nome: string; imagem: string; referencia?: string | null };
 
@@ -435,7 +436,7 @@ export default function AdminTopProdutos() {
                       <div className="w-10 h-10 rounded bg-muted" />
                     )}
                   </td>
-                  <td className="px-3 py-2 font-medium">{r.nome}</td>
+                  <td className="nome-produto px-3 py-2 font-medium">{nomeProduto(r.nome)}</td>
                   <td className="px-3 py-2 text-muted-foreground">
                     {TOPPRODUTOS_CATEGORIAS.find((c) => c.slug === r.categoria)?.label ?? r.categoria}
                   </td>

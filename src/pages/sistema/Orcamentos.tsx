@@ -127,7 +127,7 @@ function AprovarModal({ orcamento, onClose, onConfirm }: AprovarModalProps) {
                 <Package className="w-10 h-10 p-2 text-gray-300 flex-shrink-0" />
               )}
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium truncate">{it.nome}</p>
+                <p className="nome-produto text-sm font-medium truncate">{nomeProduto(it.nome)}</p>
                 {it.codigoComposto && (
                   <p className="text-xs text-gray-400 font-mono">{it.codigoComposto}</p>
                 )}
@@ -703,7 +703,7 @@ export default function Orcamentos() {
                     <div className="grid grid-cols-[104px_minmax(0,1fr)_84px_116px_140px] items-center gap-3 max-w-[790px]">
                     <Thumb size="lg" className="!h-[104px] !w-[104px] !rounded-[12px]" src={item.mockupImagem || item.imagem} alt={item.nome} />
                     <span className="flex flex-col min-w-0 gap-0.5">
-                      <span className="gw-title text-[14.5px] truncate" style={{ fontWeight: 700 }}>{nomeProduto(item.nome)}</span>
+                      <span className="nome-produto gw-title text-[14.5px] truncate">{nomeProduto(item.nome)}</span>
                       {resumoPersonalizacao(item) && (
                         <span className="text-[12.5px] font-semibold truncate" style={{ color: "var(--gw-primary)" }}>
                           {resumoPersonalizacao(item)}

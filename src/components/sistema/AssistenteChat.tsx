@@ -12,6 +12,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import {
   executarFerramenta, executarRascunho, type ContextoAssistente, type LinhaPcp, type Rascunho,
 } from "@/lib/assistente/ferramentas";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 type MsgApi = {
   role: "user" | "assistant" | "tool";
@@ -415,7 +416,7 @@ function DadosPedido({ pedido, alvos }: { pedido: string; alvos: LinhaPcp[] }) {
       {a?.pedido_total ? <Linha rotulo="Valor">{brl(Number(a.pedido_total))}</Linha> : null}
       <Linha rotulo="Produtos">
         <ul className="space-y-0.5">
-          {alvos.map(l => <li key={l.producao_id}>{l.quantidade ?? "?"} × {l.produto_nome}</li>)}
+          {alvos.map(l => <li key={l.producao_id}>{l.quantidade ?? "?"} × <span className="nome-produto">{nomeProduto(l.produto_nome)}</span></li>)}
         </ul>
       </Linha>
     </>
@@ -442,7 +443,7 @@ function Cartao({ bolha, onConfirmar, onCancelar }: {
                 {r.resumo.map((i, k) => (
                   <div key={k} className="flex justify-between gap-2 text-[12.5px]">
                     <span className="min-w-0">
-                      <b>{i.quantidade} ×</b> {i.nome}
+                      <b>{i.quantidade} ×</b> <span className="nome-produto">{nomeProduto(i.nome)}</span>
                       <span className="block text-[11.5px] text-slate-500">
                         {i.personalizacao} · {brl(i.unitario)} un.{i.precoAlterado ? ` (site ${brl(i.precoSite)})` : ""}
                       </span>
@@ -461,7 +462,7 @@ function Cartao({ bolha, onConfirmar, onCancelar }: {
               {r.contatoNome && <Linha rotulo="Contato">{r.contatoNome}{r.whatsapp ? ` · ${r.whatsapp}` : ""}</Linha>}
               <Linha rotulo="Valor">{brl(r.total)}</Linha>
               <Linha rotulo="Produtos">
-                <ul className="space-y-0.5">{r.resumo.map((i, k) => <li key={k}>{i.quantidade} × {i.nome}</li>)}</ul>
+                <ul className="space-y-0.5">{r.resumo.map((i, k) => <li key={k}>{i.quantidade} × <span className="nome-produto">{nomeProduto(i.nome)}</span></li>)}</ul>
               </Linha>
               <div className="rounded-lg bg-emerald-50 px-2 py-1.5 text-[12.5px] text-emerald-800">Vira pedido e entra no PCP.</div>
             </>

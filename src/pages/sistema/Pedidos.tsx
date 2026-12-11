@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { resumoPersonalizacao } from "@/lib/personalizacao";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 // jsPDF (~400 KB) só é baixado quando o PDF é gerado, não ao abrir a tela.
 const gerarPDFPedidoCompra = (...args: Parameters<typeof import("./pdf").gerarPDFPedidoCompra>) =>
@@ -771,7 +772,7 @@ export default function Pedidos() {
                     <Thumb size="lg" className="!h-[104px] !w-[104px] !rounded-[12px]" src={item.mockupImagem || item.imagem} alt={item.nome} />
 
                     <span className="flex flex-col min-w-0 gap-1">
-                      <span className="gw-title text-[14.5px] truncate" style={{ fontWeight: 700 }}>{item.nome}</span>
+                      <span className="nome-produto gw-title text-[14.5px] truncate">{nomeProduto(item.nome)}</span>
                       {resumoPersonalizacao(item) && (
                         <span className="text-[12.5px] font-semibold truncate" style={{ color: "var(--gw-primary)" }}>
                           {resumoPersonalizacao(item)}

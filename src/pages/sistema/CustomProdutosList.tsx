@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { formatBRL } from "@/contexts/SistemaContext";
 import CustomProdutoDialog, { type CustomProduto } from "./CustomProdutoDialog";
 import { semAcento } from "@/utils/semAcento";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 export default function CustomProdutosList() {
   const [items, setItems] = useState<CustomProduto[]>([]);
@@ -72,7 +73,7 @@ export default function CustomProdutosList() {
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium line-clamp-2">{p.nome}</p>
+                <p className="nome-produto text-sm font-medium line-clamp-2">{nomeProduto(p.nome)}</p>
                 <p className="text-[11px] text-muted-foreground font-mono">{p.codigo}</p>
                 <div className="flex items-center gap-1 mt-1 flex-wrap">
                   <Badge variant="secondary" className="text-[9px] h-4">Personalizado</Badge>
