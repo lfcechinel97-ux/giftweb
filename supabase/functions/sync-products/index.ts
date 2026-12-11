@@ -627,6 +627,10 @@ serve(async (req) => {
       const linha: Record<string, unknown> = { ...r };
       if (ov.preco) delete linha.preco_custo;
       for (const campo of ov.campos) for (const col of CAMPOS_MANUAIS[campo] ?? []) delete linha[col];
+      // `nome` é NOT NULL e o Postgres confere isso na linha do INSERT antes do
+      // ON CONFLICT: sem a coluna o upsert inteiro falha (23502). Manda o nome
+      // editado que já está gravado -- o valor não muda.
+      if (ov.campos.includes("nome")) linha.nome = ov.nome ?? r.nome;
       // Nome editado continua achável pela busca do site.
       if (ov.campos.includes("nome") && ov.nome) linha.busca = `${r.busca} ${ov.nome.toLowerCase()}`;
       const assinatura = Object.keys(linha).sort().join(",");
