@@ -1,5 +1,14 @@
 # Roadmap — segurança + deploy (21/09)
 
+## PR #78 — 11/12/2026
+- [x] Publicação do front-end atual do `main` solicitada; endereço principal respondeu HTTP 200.
+- [x] Conferir as migrations 20261211130000, 20261211140000, 20261211150000 e 20261211160000: já aplicadas.
+- [ ] Aplicar 20261212120000_limpar_amostras_72h.sql sem alterar o conteúdo: bloqueado porque a ferramenta não pode ler o segredo do cofre; precisa ser executada no SQL Editor.
+- [ ] Garantir o bucket público `amostras-virtuais`: bloqueado por `public_buckets_blocked`; um administrador precisa liberar buckets públicos no workspace.
+- [x] Publicar `limpar-amostras` com `verify_jwt = false`, sem alterar o código.
+- [ ] Confirmar o agendamento `limpar-amostras-72h`: consulta vazia enquanto a migration estiver pendente.
+- [x] Não alterar `importar-pedido-calcme`.
+
 ## PR #74 — 11/12/2026
 - [x] Publicação do front-end atual do `main` solicitada.
 - [x] Aplicar popularidade dos mais orçados.
