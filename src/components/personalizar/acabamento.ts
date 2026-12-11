@@ -18,7 +18,7 @@ export interface Acabamento {
  * Pares [cor, posição 0-1] do gradiente.
  */
 type Parada = [string, number];
-const INOX_EM_ESCURO: Parada[] = [["#D3D8DF", 0], ["#F1F3F6", 0.22], ["#FFFFFF", 0.36], ["#DDE2E8", 0.52], ["#C9CFD7", 0.62], ["#F3F5F8", 0.8], ["#FFFFFF", 1]];
+const INOX_EM_ESCURO: Parada[] = [["#AEB5BE", 0], ["#C8CDD4", 0.16], ["#E9EDF2", 0.34], ["#FFFFFF", 0.48], ["#FFFFFF", 0.9], ["#F1F3F6", 1]];
 const INOX_EM_CLARO: Parada[] = [["#8E959C", 0], ["#A9AFB5", 0.45], ["#C2C7CC", 0.55], ["#979EA5", 1]];
 
 function laser(material: Material, fundoClaro: boolean): { cores: string[] | Parada[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean } {
@@ -42,7 +42,7 @@ function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: stri
     const c = cores[0];
     ctx.fillStyle = typeof c === "string" ? c : c[0];
   } else {
-    const g = ctx.createLinearGradient(0, h, w, 0);
+    const g = ctx.createLinearGradient(0, 0, w, h * 0.35);
     cores.forEach((c, i) => {
       if (typeof c === "string") g.addColorStop(i / (cores.length - 1), c);
       else g.addColorStop(c[1], c[0]);
@@ -51,22 +51,6 @@ function tingir(ctx: CanvasRenderingContext2D, w: number, h: number, cores: stri
   }
   ctx.fillRect(0, 0, w, h);
   ctx.globalCompositeOperation = "source-over";
-}
-
-/** Granulado fino (inox jateado/acetinado): o gravado não fica liso de adesivo. */
-function acetinar(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const img = ctx.getImageData(0, 0, w, h);
-  const d = img.data;
-  let semente = 7;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] === 0) continue;
-    semente = (semente * 16807) % 2147483647;
-    const r = ((semente / 2147483647) - 0.5) * 8;
-    d[i] = Math.max(0, Math.min(255, d[i] + r));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + r));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + r));
-  }
-  ctx.putImageData(img, 0, 0);
 }
 
 /** Verniz: faixa de brilho diagonal e um leve escurecimento embaixo (relevo). */
@@ -103,11 +87,9 @@ export function aplicarAcabamento(logo: HTMLImageElement | HTMLCanvasElement, o:
     // Borda levemente "queimada" (desfocada) na madeira; no metal só um
     // toque, pra parecer gravado e não um adesivo recortado.
     if (l.queimado) ctx.filter = `blur(${Math.max(0.6, w / 700).toFixed(2)}px)`;
-    else if (o.material === "metal") ctx.filter = `blur(${Math.min(1.2, Math.max(0.3, w / 1000)).toFixed(2)}px)`;
     ctx.drawImage(logo, 0, 0);
     ctx.filter = "none";
     tingir(ctx, w, h, l.cores);
-    if (o.material === "metal") acetinar(ctx, w, h);
     return { imagem: c, opacidade: l.opacidade, mescla: l.mescla };
   }
 
@@ -209,47 +191,4 @@ export function carregarImagem(src: string, cors = true): Promise<HTMLImageEleme
     img.onerror = () => reject(new Error("Não foi possível carregar a imagem."));
     img.src = src;
   });
-}
-
-/** Cenário fixo do simulador (loja com mesa); o produto vai em cima da mesa. */
-export const CENARIO_URL = "/simulador/cenario-loja.webp";
-
-/** Produto (já sem fundo) em pé sobre a mesa do cenário, com sombra de contato. */
-/** Ponto da mesa onde o produto se apoia (em % da cena); o tamanho do produto cresce/encolhe a partir dele. */
-export const BASE_PRODUTO = { xPct: 50, yPct: 86 };
-
-export function montarCena(
-  cenario: HTMLImageElement,
-  produto: HTMLCanvasElement | HTMLImageElement,
-  tamanho = 1,
-): { cena: HTMLCanvasElement; produto: { xPct: number; yPct: number; wPct: number; hPct: number } } {
-  const W = cenario.naturalWidth;
-  const H = cenario.naturalHeight;
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext("2d")!;
-  ctx.drawImage(cenario, 0, 0, W, H);
-  const pw = produto instanceof HTMLImageElement ? produto.naturalWidth : produto.width;
-  const ph = produto instanceof HTMLImageElement ? produto.naturalHeight : produto.height;
-  // Altura até 60% da cena, largura até 62% (x tamanho escolhido); base apoiada na mesa.
-  const escala = Math.min((H * 0.6) / ph, (W * 0.62) / pw) * tamanho;
-  const w = pw * escala;
-  const h = ph * escala;
-  const base = (H * BASE_PRODUTO.yPct) / 100;
-  const x = (W - w) / 2;
-  const sombra = ctx.createRadialGradient(W / 2, base, 0, W / 2, base, w * 0.55);
-  sombra.addColorStop(0, "rgba(40,30,20,0.38)");
-  sombra.addColorStop(1, "rgba(40,30,20,0)");
-  ctx.save();
-  ctx.translate(0, base);
-  ctx.scale(1, 0.09);
-  ctx.translate(0, -base);
-  ctx.fillStyle = sombra;
-  ctx.beginPath();
-  ctx.arc(W / 2, base, w * 0.55, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  ctx.drawImage(produto, x, base - h, w, h);
-  return { cena: c, produto: { xPct: (x / W) * 100, yPct: ((base - h) / H) * 100, wPct: (w / W) * 100, hPct: (h / H) * 100 } };
 }
