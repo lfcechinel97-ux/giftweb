@@ -2,36 +2,26 @@
  * Simulador "Personalizar com a minha logo": material do produto e técnicas
  * de gravação que a Gift Web faz. A XBZ não manda material -- ele vem da
  * categoria do produto (a classificação que o sync monta) e, quando a
- * categoria não decide (canetas, copos...), do nome/descrição. O cliente
- * pode trocar no popup.
+ * categoria não decide (canetas, copos...), do nome/descrição. O material
+ * não aparece pro cliente: só decide a técnica indicada e o tom do laser.
  */
 
 export type Material = "metal" | "plastico" | "tecido" | "madeira" | "outros";
-export type TecnicaPublica = "laser" | "dtf_uv" | "dtf_textil" | "silk";
+export type TecnicaPublica = "laser" | "dtf" | "silk";
 
-export const MATERIAIS: { id: Material; nome: string }[] = [
-  { id: "metal", nome: "Metal" },
-  { id: "plastico", nome: "Plástico" },
-  { id: "tecido", nome: "Tecido" },
-  { id: "madeira", nome: "Madeira / bambu" },
-  { id: "outros", nome: "Outros" },
-];
+/** As três técnicas aparecem pra todo produto; o que não der pra fazer o time avisa. */
+export const TECNICAS: TecnicaPublica[] = ["laser", "dtf", "silk"];
 
 export const TECNICAS_PUBLICAS: Record<TecnicaPublica, { nome: string; descricao: string; detalhe: string }> = {
   laser: { nome: "Gravação a laser", descricao: "Grava direto no material, sem tinta.", detalhe: "uma cor · não sai" },
-  dtf_uv: { nome: "DTF UV", descricao: "Impressão colorida em superfície rígida.", detalhe: "cores da logo · opção de verniz" },
-  dtf_textil: { nome: "DTF têxtil", descricao: "Impressão colorida prensada no tecido.", detalhe: "cores da logo · tecido" },
-  silk: { nome: "Silk (serigrafia)", descricao: "Tinta aplicada por tela, cor chapada.", detalhe: "1 a 4 cores · traço firme" },
+  dtf: { nome: "DTF", descricao: "Impressão colorida, com todas as cores da logo.", detalhe: "cores da logo · opção de verniz" },
+  silk: { nome: "Serigrafia (silk)", descricao: "Tinta aplicada por tela, cor chapada.", detalhe: "1 a 4 cores · traço firme" },
 };
 
-/** Técnicas possíveis por material; a primeira é a pré-selecionada. */
-export const TECNICAS_POR_MATERIAL: Record<Material, TecnicaPublica[]> = {
-  metal: ["laser", "dtf_uv", "silk"],
-  plastico: ["dtf_uv", "silk", "laser"],
-  tecido: ["dtf_textil", "silk"],
-  madeira: ["laser", "dtf_uv"],
-  outros: ["dtf_uv", "silk", "laser"],
-};
+/** Técnica pré-selecionada: laser em metal e madeira, DTF no resto. */
+export function tecnicaIndicada(m: Material): TecnicaPublica {
+  return m === "metal" || m === "madeira" ? "laser" : "dtf";
+}
 
 /** Categoria do site (products_cache.categoria/categoria_manual) -> material.
  * Categorias que misturam materiais (canetas, copos, canecas, chaveiros,

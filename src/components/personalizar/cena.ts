@@ -20,8 +20,14 @@ type Fonte = HTMLImageElement | HTMLCanvasElement;
 const largura = (i: Fonte) => (i instanceof HTMLImageElement ? i.naturalWidth : i.width);
 const altura = (i: Fonte) => (i instanceof HTMLImageElement ? i.naturalHeight : i.height);
 
-/** Caixa do produto dentro da foto (0-1), achada pelo que não é branco. Sem acesso aos pixels: a foto inteira. */
-export function caixaDoProduto(foto: Fonte): { x: number; y: number; w: number; h: number } {
+/**
+ * Caixa do produto dentro da foto (0-1), achada pelo que não é branco: a
+ * inteira (x,y,w,h -- pra dar o tamanho) e a do corpo (cx,cw -- colunas
+ * "cheias", pra alça/cordão não puxarem a logo pro lado). Sem acesso aos pixels: a foto inteira.
+ */
+export interface CaixaFoto { x: number; y: number; w: number; h: number; cx: number; cw: number }
+const FOTO_INTEIRA: CaixaFoto = { x: 0, y: 0, w: 1, h: 1, cx: 0, cw: 1 };
+export function caixaDoProduto(foto: Fonte): CaixaFoto {
   try {
     const k = 200 / Math.max(largura(foto), altura(foto));
     const c = document.createElement("canvas");
@@ -33,26 +39,29 @@ export function caixaDoProduto(foto: Fonte): { x: number; y: number; w: number; 
     // Altura: tudo que não é branco. Largura: só as colunas "cheias" (corpo do
     // produto), pra alça, tampa larga ou cordão não puxarem a logo pro lado.
     const porColuna = new Array<number>(c.width).fill(0);
-    let y0 = c.height, y1 = -1;
+    let y0 = c.height, y1 = -1, xa = c.width, xb = -1;
     for (let y = 0; y < c.height; y++) {
       for (let x = 0; x < c.width; x++) {
         const i = (y * c.width + x) * 4;
         if (d[i + 3] > 20 && Math.min(d[i], d[i + 1], d[i + 2]) < 232) {
           porColuna[x]++;
+          if (x < xa) xa = x;
+          if (x > xb) xb = x;
           if (y < y0) y0 = y;
           if (y > y1) y1 = y;
         }
       }
     }
-    if (y1 < 0) return { x: 0, y: 0, w: 1, h: 1 };
+    if (y1 < 0) return FOTO_INTEIRA;
     const corte = Math.max(...porColuna) * 0.5;
     let x0 = 0;
     while (porColuna[x0] < corte) x0++;
     let x1 = c.width - 1;
     while (porColuna[x1] < corte) x1--;
-    return { x: x0 / c.width, y: y0 / c.height, w: (x1 - x0 + 1) / c.width, h: (y1 - y0 + 1) / c.height };
+    const n = c.width;
+    return { x: xa / n, y: y0 / c.height, w: (xb - xa + 1) / n, h: (y1 - y0 + 1) / c.height, cx: x0 / n, cw: (x1 - x0 + 1) / n };
   } catch {
-    return { x: 0, y: 0, w: 1, h: 1 };
+    return FOTO_INTEIRA;
   }
 }
 
@@ -142,16 +151,20 @@ export function montarCena(
   c.height = H;
   const ctx = c.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, W, H);
   ctx.drawImage(fundo, 0, 0, W, H);
 
+  // O produto (não a foto com a margem branca dela) ocupa a área branca da
+  // arte: até 88% da altura ou 84% da largura, centralizado.
   const fw = largura(foto);
   const fh = altura(foto);
-  const escala = Math.min((W * 0.9) / fw, (AREA_H * 0.94) / fh) * tamanho;
+  const cx = caixaDoProduto(foto);
+  const escala = Math.min((AREA_H * 0.88) / (cx.h * fh), (W * 0.84) / (cx.w * fw)) * tamanho;
   const w = fw * escala;
   const h = fh * escala;
-  const x = (W - w) / 2;
-  const y = (AREA_H - h) / 2;
-  const cx = caixaDoProduto(foto);
+  const x = W / 2 - (cx.x + cx.w / 2) * w;
+  const y = AREA_H / 2 - (cx.y + cx.h / 2) * h;
   const camada = camadaDoProduto(foto);
 
   ctx.save();
@@ -169,9 +182,9 @@ export function montarCena(
   return {
     cena: c,
     produto: {
-      xPct: ((x + cx.x * w) / W) * 100,
+      xPct: ((x + cx.cx * w) / W) * 100,
       yPct: ((y + cx.y * h) / H) * 100,
-      wPct: ((cx.w * w) / W) * 100,
+      wPct: ((cx.cw * w) / W) * 100,
       hPct: ((cx.h * h) / H) * 100,
     },
   };
