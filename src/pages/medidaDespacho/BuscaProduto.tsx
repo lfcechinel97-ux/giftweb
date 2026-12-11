@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { ImageOff, Loader2, Plus, Search } from "lucide-react";
 import { buscarProdutos, type ProdutoIndice } from "@/lib/medidaDespacho/dados";
 import { AZUL, inputCls } from "./ui";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /** Busca com autocomplete (código amigável, composto ou nome) + quantidade. */
 export default function BuscaProduto({ produtos, carregando, onAdicionar }: {
@@ -58,7 +59,7 @@ export default function BuscaProduto({ produtos, carregando, onAdicionar }: {
                 >
                   {p.imagem ? <img src={p.imagem} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded object-contain" /> : <ImageOff className="h-9 w-9 shrink-0 p-2 text-slate-300" />}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-semibold text-slate-800">{p.nome}</span>
+                    <span className="nome-produto block truncate text-[14px] font-semibold text-slate-800">{nomeProduto(p.nome)}</span>
                     <span className="block text-[12px] text-slate-500">
                       <span className="font-mono">{p.codigo}</span> · {p.variantes.length} {p.variantes.length > 1 ? "cores" : "cor"} · {p.estoque.toLocaleString("pt-BR")} em estoque{!p.ativo && " · inativo"}
                     </span>

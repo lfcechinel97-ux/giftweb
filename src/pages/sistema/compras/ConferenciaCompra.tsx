@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { sizedImage } from "@/lib/imageSize";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /* Conferência de recebimento do pedido de compra: a produção vai
    assinalando item a item — "Chegou certo" ou "Falta" (com quantas
@@ -206,7 +207,7 @@ export default function ConferenciaCompra({ compra, nomeLogado, podeVerPreco = f
                   <img src={sizedImage(i.foto_url, 120)} alt="" className="h-11 w-11 rounded-md object-cover bg-[var(--gw-surface-alt)] shrink-0" />
                 ) : <span className="h-11 w-11 rounded-md bg-[var(--gw-surface-alt)] shrink-0" />}
                 <div className="min-w-[220px] flex-1">
-                  <p className="gw-body text-[13.5px]"><b>{Number(i.quantidade)}×</b> {i.produto_nome}</p>
+                  <p className="gw-body text-[13.5px]"><b>{Number(i.quantidade)}×</b> <span className="nome-produto">{nomeProduto(i.produto_nome)}</span></p>
                   <p className="gw-meta text-[11.5px]">
                     {[i.sku, i.variacao].filter(Boolean).join(" · ")}
                     {i.pedido_numero && ` · #${i.pedido_numero}`}{i.cliente && ` · ${i.cliente}`}

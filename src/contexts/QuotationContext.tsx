@@ -13,6 +13,8 @@ export interface QuotationItem {
   precoFaixas?: unknown;
   quantity: number;
   codigo_amigavel: string;
+  /** Cor escolhida (quando o produto tem variantes de cor). */
+  cor?: string;
   /** Item com a logo do cliente: `image` é a amostra virtual (URL pública,
       ou data URL quando o envio falhou e ela ficou só no aparelho). */
   personalizada?: boolean;
@@ -116,6 +118,29 @@ export function QuotationProvider({ children }: { children: ReactNode }) {
 export function unitarioDoItem(item: QuotationItem): number | null {
   if (!temPreco({ preco_base: item.precoBase })) return null;
   return precoUnitario({ preco_base: item.precoBase, preco_faixas: item.precoFaixas }, item.quantity);
+}
+
+/**
+ * Cor do item: o campo `cor` ou, em itens antigos do carrinho, o fim do nome
+ * ("Copo Térmico 320ml - PRETO").
+ */
+export function corDoItem(item: QuotationItem): string | null {
+  if (item.cor?.trim()) return item.cor.trim();
+  const m = item.name.match(/\s-\s([A-ZÀ-Ü][A-ZÀ-Ü /]+)$/);
+  return m ? m[1].trim() : null;
+}
+
+/** Nome sem a cor no fim (ela vai numa linha própria). */
+export function nomeSemCor(item: QuotationItem): string {
+  const cor = corDoItem(item);
+  if (!cor) return item.name;
+  const sufixo = ` - ${cor}`;
+  return item.name.toLowerCase().endsWith(sufixo.toLowerCase()) ? item.name.slice(0, -sufixo.length) : item.name;
+}
+
+/** "PRETO" -> "Preto", "AZUL MARINHO" -> "Azul Marinho". */
+export function corLegivel(cor: string): string {
+  return cor.toLowerCase().replace(/(^|[\s/])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
 }
 
 export function useQuotation() {

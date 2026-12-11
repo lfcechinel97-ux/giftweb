@@ -317,6 +317,7 @@ const ProductDetail = () => {
       precoBase: temPreco(product) ? product!.preco_base : null,
       precoFaixas: product!.preco_faixas,
       codigo_amigavel: displayCodigo,
+      cor: cor || undefined,
     };
   };
 

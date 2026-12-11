@@ -11,6 +11,7 @@ import { fetchProductGroup, useSistemaProducts, type SistemaProduct } from "./us
 import { formatBRL } from "@/contexts/SistemaContext";
 import CustomProdutosList from "./CustomProdutosList";
 import { semAcento } from "@/utils/semAcento";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 
 function VarianteRow({ v }: { v: SistemaProduct }) {
@@ -23,7 +24,7 @@ function VarianteRow({ v }: { v: SistemaProduct }) {
       </span>
       <span className="font-mono text-muted-foreground w-28 shrink-0">{v.codigo_amigavel}</span>
       {v.cor && <Badge variant="outline" className="text-[9px] h-4">{v.cor}</Badge>}
-      <span className="flex-1 truncate text-foreground">{v.nome}</span>
+      <span className="nome-produto flex-1 truncate text-foreground">{nomeProduto(v.nome)}</span>
       <span className="shrink-0 text-right">
         <span className={`font-semibold ${(v.estoque ?? 0) > 0 ? "text-green-600" : "text-red-500"}`}>
           {v.estoque ?? 0}
@@ -66,7 +67,7 @@ function ProdutoCard({ parent, pvariants }: { parent: SistemaProduct; pvariants:
             : <div className="w-full h-full flex items-center justify-center"><Package className="h-5 w-5 text-muted-foreground" /></div>}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium line-clamp-2">{parent.nome}</p>
+          <p className="nome-produto text-xs font-medium line-clamp-2">{nomeProduto(parent.nome)}</p>
           <p className="text-[10px] text-muted-foreground font-mono mt-0.5 flex items-center gap-2">
             {parent.codigo_amigavel}
             {isGestor && (

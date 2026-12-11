@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { formatarBRL, VOLUME_TIERS, getMultiplierForQty, getCustomMultiplier, getMarkup } from '@/utils/price';
 import { useToast } from '@/hooks/use-toast';
+import { nomeProduto } from "@/utils/nomeProduto";
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'Todos' },
@@ -280,7 +281,7 @@ export default function AdminProducts() {
 
                 {/* Name + code + badges */}
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground truncate">{p.nome}</p>
+                  <p className="nome-produto text-sm font-medium text-foreground truncate">{nomeProduto(p.nome)}</p>
                   <p className="text-xs text-muted-foreground">SKU: {p.codigo_amigavel}</p>
                   <div className="flex gap-1.5 mt-1 flex-wrap">
                     {p.is_featured && (

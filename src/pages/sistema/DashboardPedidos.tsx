@@ -10,6 +10,7 @@ import { OrderNumber } from "@/components/sistema/ui/OrderNumber";
 import PainelEmpate from "./financeiro/PainelEmpate";
 import { CUSTO_FIXO_MENSAL_PADRAO, faixaDe } from "@/lib/financeiroRegras";
 import { calcularPedido, carregarBaseResultado } from "@/lib/resultadoPedidos";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /* Dashboard por pedido (admin). Todo pedido lançado entra na hora.
    - Bruto (PV) = valor dos produtos, sem frete.
@@ -580,7 +581,7 @@ export default function DashboardPedidos() {
                                           const kpu = `${l.p.id}:${x.itemId}:pu`;
                                           return (
                                             <tr key={x.itemId} className="border-b last:border-b-0" style={{ borderColor: "#F1F5F9" }}>
-                                              <td className="py-2.5 px-4 max-w-[300px] truncate font-semibold" style={{ color: COR.navy }}>{x.nome}</td>
+                                              <td className="nome-produto py-2.5 px-4 max-w-[300px] truncate font-semibold" style={{ color: COR.navy }}>{nomeProduto(x.nome)}</td>
                                               <td className="text-right px-3 gw-num font-semibold" style={{ color: COR.texto }}>{x.qtd.toLocaleString("pt-BR")}</td>
                                               <td className="text-right px-3 gw-num font-bold" style={{ color: COR.receita }}>{brl(x.pvUnit)}</td>
                                               <td className="px-3 py-2">

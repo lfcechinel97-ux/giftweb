@@ -4,6 +4,7 @@ import type { Alerta } from "@/lib/medidaDespacho/fontes";
 import { fmtCm } from "@/lib/medidaDespacho/resumo";
 import type { LinhaForm, LinhaResolvida } from "./estado";
 import { BadgeConfianca, BadgeFonte, CampoNumero, ListaAlertas, fmtN, inputCls } from "./ui";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 interface Props {
   r: LinhaResolvida;
@@ -59,7 +60,7 @@ export default function LinhaItem({ r, erroCalculo, onMudar, onRemover, onSalvar
             <BadgeFonte fonte={m.fonte} />
             <BadgeConfianca confianca={m.confianca} />
           </div>
-          <p className="truncate text-[14px] font-semibold text-slate-800" title={p.nome}>{p.nome}</p>
+          <p className="nome-produto truncate text-[14px] font-semibold text-slate-800" title={p.nome}>{nomeProduto(p.nome)}</p>
           <p className="text-[12.5px] text-slate-500">
             {medidaTexto} · {m.pesoG ? `${fmtN(m.pesoG, 1)} g/un` : <span className="font-semibold text-red-600">sem peso</span>}
           </p>

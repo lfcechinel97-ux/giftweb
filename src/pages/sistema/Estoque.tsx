@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useSistemaProducts, stockLevel, type SistemaProduct } from "./useSistemaProducts";
 import { useSistema } from "@/contexts/SistemaContext";
 import { semAcento } from "@/utils/semAcento";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 const levelMeta = {
   alto: { color: "bg-green-100 text-green-700 border-green-300", dot: "bg-green-500", label: "Alto" },
@@ -82,7 +83,7 @@ function EstoqueXBZ({ search, categoria }: { search: string; categoria: string }
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium truncate">{p.nome}</p>
+                  <p className="nome-produto text-xs font-medium truncate">{nomeProduto(p.nome)}</p>
                   <p className="text-[10px] font-mono text-muted-foreground">{p.codigo_amigavel}</p>
                 </div>
                 {p.categoria && (
@@ -116,7 +117,7 @@ function EstoqueXBZ({ search, categoria }: { search: string; categoria: string }
                         {v.cor}
                       </Badge>
                     )}
-                    <span className="flex-1 truncate text-muted-foreground">{v.nome}</span>
+                    <span className="nome-produto flex-1 truncate text-muted-foreground">{nomeProduto(v.nome)}</span>
                     <span
                       className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full border ${vm.color}`}
                     >
@@ -224,7 +225,7 @@ function EstoqueProprio({ search, categoria }: { search: string; categoria: stri
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium truncate">{p.nome}</p>
+                    <p className="nome-produto text-xs font-medium truncate">{nomeProduto(p.nome)}</p>
                     <p className="text-[10px] font-mono text-muted-foreground">{p.codigo_amigavel}</p>
                   </div>
                   <div className="shrink-0 text-right space-y-0.5">
@@ -255,7 +256,7 @@ function EstoqueProprio({ search, categoria }: { search: string; categoria: stri
                             {v.cor}
                           </Badge>
                         )}
-                        <span className="flex-1 truncate text-muted-foreground">{v.nome}</span>
+                        <span className="nome-produto flex-1 truncate text-muted-foreground">{nomeProduto(v.nome)}</span>
                         <span className="text-muted-foreground">{vDisp} disp.</span>
                         <span className="text-red-600 font-medium">−{va} res.</span>
                       </div>

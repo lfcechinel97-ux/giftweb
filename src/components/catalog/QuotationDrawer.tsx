@@ -1,7 +1,7 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Minus, Plus, Trash2, ShoppingBag, Send } from "lucide-react";
-import { useQuotation, unitarioDoItem, type QuotationItem } from "@/contexts/QuotationContext";
+import { corDoItem, corLegivel, nomeSemCor, useQuotation, unitarioDoItem, type QuotationItem } from "@/contexts/QuotationContext";
 import { formatarBRL } from "@/utils/price";
 import { WHATSAPP_NUMBER, WHATSAPP_REDIRECT_URL } from "@/config/site";
 import { nomeProduto } from "@/utils/nomeProduto";
@@ -40,13 +40,19 @@ function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string, linksAm
   const totalValor = items.reduce((s, i) => s + (subtotalDoItem(i) ?? 0), 0);
   const semPreco = items.filter((i) => subtotalDoItem(i) === null).length;
 
-  const linha = (i: QuotationItem, curta: boolean) => {
+  const linha = (i: QuotationItem, idx: number, curta: boolean) => {
     const u = unitarioDoItem(i);
-    const cabeca = `- ${i.name} (cód ${i.codigo_amigavel}): ${i.quantity} un`;
-    const amostra = linksAmostra[i.id] ? `\n  Amostra com a minha logo: ${linksAmostra[i.id]}` : "";
-    if (u === null) return `${cabeca} - valor sob consulta${amostra}`;
-    const sub = u * i.quantity;
-    return (curta ? `${cabeca} - ${moeda(sub)}` : `${cabeca} x ${moeda(u)} = ${moeda(sub)}`) + amostra;
+    const cor = corDoItem(i);
+    const nome = nomeProduto(nomeSemCor(i));
+    const amostra = linksAmostra[i.id] ? `\n   Amostra com a minha logo: ${linksAmostra[i.id]}` : "";
+    const valor = u === null ? "valor sob consulta" : null;
+    if (curta) {
+      const extra = [`cód ${i.codigo_amigavel}`, cor && corLegivel(cor)].filter(Boolean).join(", ");
+      return `${idx + 1}. ${nome} (${extra}): ${i.quantity} un - ${valor ?? moeda(u! * i.quantity)}${amostra}`;
+    }
+    const dados = [`Cód: ${i.codigo_amigavel}`, cor && `Cor: ${corLegivel(cor)}`].filter(Boolean).join(" · ");
+    const preco = valor ? `${i.quantity} un - ${valor}` : `${i.quantity} un x ${moeda(u!)} = ${moeda(u! * i.quantity)}`;
+    return `${idx + 1}. ${nome}\n   ${dados}\n   ${preco}${amostra}`;
   };
 
   const resumo =
@@ -57,12 +63,13 @@ function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string, linksAm
 
   const montar = (linhas: string[], escondidos: number) => {
     const lista = escondidos
-      ? [...linhas, `- ... e mais ${escondidos} ${escondidos === 1 ? "item" : "itens"}`]
+      ? [...linhas, `... e mais ${escondidos} ${escondidos === 1 ? "item" : "itens"} (estão na imagem do resumo)`]
       : linhas;
     // O link da imagem vem primeiro: o WhatsApp mostra a prévia do 1º link.
-    const imagem = linkImagem ? `Resumo do pedido com a minha logo (link vale 72h):\n${linkImagem}\n\n` : "";
+    const comLogo = items.some((i) => i.personalizada) ? " e a minha logo" : "";
+    const imagem = linkImagem ? `Resumo do pedido com fotos${comLogo} (link vale 72h):\n${linkImagem}\n\n` : "";
     return (
-      `${imagem}Olá! Vim pelo site e gostaria de um orçamento destes brindes:\n\n${lista.join("\n")}\n\n${resumo}\n` +
+      `${imagem}Olá! Vim pelo site e gostaria de um orçamento destes brindes:\n\n${lista.join("\n\n")}\n\n${resumo}\n` +
       `Valores do site por faixa de quantidade, a confirmar com o consultor.`
     );
   };
@@ -71,9 +78,9 @@ function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string, linksAm
 
   // 1) tudo detalhado; 2) forma curta; 3) forma curta cortando itens do fim —
   // o total nunca se perde.
-  const detalhado = montar(items.map((i) => linha(i, false)), 0);
+  const detalhado = montar(items.map((i, n) => linha(i, n, false)), 0);
   if (cabe(detalhado)) return link(detalhado);
-  const curtas = items.map((i) => linha(i, true));
+  const curtas = items.map((i, n) => linha(i, n, true));
   let n = curtas.length;
   let texto = montar(curtas, 0);
   while (n > 1 && !cabe(texto)) {
@@ -93,13 +100,9 @@ const QuotationDrawer = () => {
   const [gerandoImagem, setGerandoImagem] = useState(false);
 
   const handleSendWhatsApp = async () => {
-    // Sem amostra virtual: só o texto, como sempre.
-    if (!items.some((i) => i.personalizada)) {
-      window.open(montarLinkWhatsApp(items), "_blank", "noopener,noreferrer");
-      return;
-    }
-    // Com amostra: monta uma imagem com todos os itens (foto, quantidade e
-    // valores), sobe e manda o link junto do texto. A aba abre já no clique
+    // Monta uma imagem com todos os itens (foto, cor, quantidade e valores),
+    // sobe e manda o link curto junto do texto -- com ou sem amostra virtual,
+    // para o vendedor ver o que foi pedido. A aba abre já no clique
     // (senão o navegador bloqueia o popup depois da espera).
     const aba = window.open("", "_blank");
     if (aba) aba.opener = null;

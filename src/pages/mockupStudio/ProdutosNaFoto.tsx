@@ -3,6 +3,7 @@ import { Minus, Plus, X } from "lucide-react";
 import type { ProdutoExtra, ProdutoMockup } from "./types";
 import EtapaProduto from "./EtapaProduto";
 import { ui } from "./ui";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /** Limites que a edge function também aplica (1 a 4 unidades por item, até 5 extras). */
 export const MAX_UNIDADES = 4;
@@ -88,7 +89,7 @@ function LinhaProduto({ produto, quantidade, onQuantidade, onRemover }: {
     <div className="flex items-center gap-3 px-3 py-2 rounded-xl border border-[var(--gw-border)] bg-white">
       <img src={produto.visoes[0]?.fotoUrl} alt={produto.nome} className="w-10 h-10 rounded-lg object-contain bg-white border border-[var(--gw-hairline)]" />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-[var(--gw-text)] truncate">{produto.nome}</p>
+        <p className="nome-produto text-sm font-semibold text-[var(--gw-text)] truncate">{nomeProduto(produto.nome)}</p>
         <p className="text-[11px] font-mono text-[var(--gw-text-muted)]">{produto.codigoAmigavel}</p>
       </div>
       <div className="flex items-center gap-1">

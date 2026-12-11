@@ -9,6 +9,7 @@ import { resumoPersonalizacao, rotuloPersonalizacao } from "@/lib/personalizacao
 import { corDaTag, pastelizar, rotuloTag } from "@/lib/tagsPcp";
 import { OrderNumber } from "@/components/sistema/ui/OrderNumber";
 import { semAcento } from "@/utils/semAcento";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /* Dashboard de login próprio pra terceirizada (ex.: FLEX) -- /pcp/terceirizada.
    Mostra SÓ os produtos dela, nas 3 colunas que importam pra produção
@@ -536,11 +537,11 @@ function CardTerceirizada({
 
       <div className="px-3 pb-1.5">
         <p
-          className="text-[13px] font-semibold text-[#0F172A] leading-tight"
+          className="nome-produto text-[13px] font-semibold text-[#0F172A] leading-tight"
           style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
           title={item.produto_nome || undefined}
         >
-          {item.produto_nome || "—"}
+          {nomeProduto(item.produto_nome) || "—"}
         </p>
         {tecnica && <p className="text-[11px] text-[#64748B] mt-0.5">{tecnica}</p>}
       </div>
@@ -816,7 +817,7 @@ function DetalheModal({
           <div className="flex items-start gap-2 mb-2">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <p className="text-[16px] font-bold text-[#0F172A]">{item.produto_nome || "—"}</p>
+                <p className="nome-produto text-[16px] font-bold text-[#0F172A]">{nomeProduto(item.produto_nome) || "—"}</p>
                 {tecnica && (
                   <span className="text-[10.5px] font-bold rounded-full px-2 py-0.5 text-black bg-white border border-[#E2E8F0] whitespace-nowrap">
                     {tecnica}
