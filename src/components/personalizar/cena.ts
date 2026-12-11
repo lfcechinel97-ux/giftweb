@@ -1,8 +1,7 @@
 /**
- * Cena do simulador: arte de fundo da Gift Web (branco, faixa verde e rodapé
- * com contatos), a assinatura "gift web" em caligrafia bem clara sempre
- * centralizada atrás do produto, e o produto (foto do fornecedor, com o fundo
- * branco dela transparente) na frente. A imagem baixada leva os contatos junto.
+ * Cena do simulador: arte de fundo da Gift Web (branco, faixa verde, "gift web"
+ * clarinho no canto e rodapé com contatos) e o produto (foto do fornecedor, com
+ * o fundo branco dela transparente) na frente. A imagem baixada leva os contatos junto.
  */
 import { carregarImagem } from "./acabamento";
 
@@ -14,13 +13,8 @@ const AREA = 0.81;
 /** Ponto em volta do qual o produto cresce/encolhe (centro da área do produto, em % da cena). */
 export const BASE_PRODUTO = { xPct: 50, yPct: (AREA / 2) * 100 };
 
-export const ASSINATURA_URL = "/simulador/assinatura.webp";
-
-export interface Arte { fundo: HTMLImageElement; assinatura: HTMLImageElement }
-let arteCache: Promise<Arte> | null = null;
-export const carregarArte = () =>
-  (arteCache ??= Promise.all([carregarImagem(FUNDO_URL, false), carregarImagem(ASSINATURA_URL, false)])
-    .then(([fundo, assinatura]) => ({ fundo, assinatura })));
+let fundoCache: Promise<HTMLImageElement> | null = null;
+export const carregarFundo = () => (fundoCache ??= carregarImagem(FUNDO_URL, false));
 
 type Fonte = HTMLImageElement | HTMLCanvasElement;
 const largura = (i: Fonte) => (i instanceof HTMLImageElement ? i.naturalWidth : i.width);
@@ -137,7 +131,7 @@ export function camadaDoProduto(foto: Fonte): HTMLCanvasElement | null {
  */
 export function montarCena(
   foto: Fonte,
-  { fundo, assinatura }: Arte,
+  fundo: HTMLImageElement,
   tamanho = 1,
 ): { cena: HTMLCanvasElement; produto: { xPct: number; yPct: number; wPct: number; hPct: number } } {
   const W = fundo.naturalWidth;
@@ -164,17 +158,8 @@ export function montarCena(
   ctx.beginPath();
   ctx.rect(0, 0, W, AREA_H);
   ctx.clip();
-  // 1) Assinatura centralizada no produto, sobrando dos dois lados. Só com o
-  //    produto recortado (sem ele a assinatura passaria por cima da foto).
-  if (camada) {
-    const aw = Math.min(W * 0.96, Math.max(W * 0.6, cx.w * w * 2.6));
-    const ah = (aw * assinatura.naturalHeight) / assinatura.naturalWidth;
-    const centroX = x + (cx.x + cx.w / 2) * w;
-    const centroY = y + (cx.y + cx.h * 0.45) * h;
-    ctx.drawImage(assinatura, centroX - aw / 2, centroY - ah / 2, aw, ah);
-  }
-  // 2) Foto em "multiply": o branco dela some e a sombra do produto fica no
-  //    chão. 3) Por cima, só o produto (opaco), na frente de tudo.
+  // Foto em "multiply": o branco dela some e a sombra do produto fica no
+  // chão. Por cima, só o produto (opaco), na frente da arte.
   ctx.globalCompositeOperation = "multiply";
   ctx.drawImage(foto, x, y, w, h);
   ctx.globalCompositeOperation = "source-over";
