@@ -18,6 +18,7 @@ import { OPCOES_PERSONALIZACAO, resumoPersonalizacao, type TipoPersonalizacao } 
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { Truck } from "lucide-react";
+import { semAcento } from "@/utils/semAcento";
 
 // jsPDF (~400 KB) só é baixado quando o PDF é gerado, não ao abrir a tela.
 const gerarPDFOrcamento = (...args: Parameters<typeof import("./pdf").gerarPDFOrcamento>) =>
@@ -294,7 +295,7 @@ export const OrcamentoForm: React.FC = () => {
   const confirmarCotacao = () => {
     if (!opcaoSelecionada) return;
     const transp = transportadoras.find(
-      (t) => t.ativo && t.nome.toLowerCase().includes(opcaoSelecionada.transportadora.toLowerCase())
+      (t) => t.ativo && semAcento(t.nome).includes(semAcento(opcaoSelecionada.transportadora.toLowerCase()))
     );
     setFormData((p) => ({
       ...p,
@@ -309,7 +310,7 @@ export const OrcamentoForm: React.FC = () => {
   const clienteFiltrados = useMemo(() => {
     if (!searchTerm.trim()) return clientes.slice(0, 20);
     const t = searchTerm.toLowerCase();
-    return clientes.filter((c) => c.nome.toLowerCase().includes(t) || c.documento.includes(t)).slice(0, 20);
+    return clientes.filter((c) => semAcento(c.nome).includes(semAcento(t)) || c.documento.includes(t)).slice(0, 20);
   }, [clientes, searchTerm]);
 
   const handleSelecionarCliente = (cliente: typeof clientes[0]) => {

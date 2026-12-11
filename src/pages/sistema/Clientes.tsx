@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useSistema, type Cliente } from "@/contexts/SistemaContext";
 import ClienteDialog from "./ClienteDialog";
+import { semAcento } from "@/utils/semAcento";
 
 export default function Clientes() {
   const { clientes, removeCliente, ensureClientes } = useSistema();
@@ -26,7 +27,7 @@ export default function Clientes() {
     const t = search.trim().toLowerCase();
     if (!t) return clientes;
     return clientes.filter(c =>
-      c.nome.toLowerCase().includes(t) ||
+      semAcento(c.nome).includes(semAcento(t)) ||
       (c.documento || "").includes(t)
     );
   }, [clientes, search]);

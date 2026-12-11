@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useSistemaProducts, stockLevel, type SistemaProduct } from "./useSistemaProducts";
 import { useSistema } from "@/contexts/SistemaContext";
+import { semAcento } from "@/utils/semAcento";
 
 const levelMeta = {
   alto: { color: "bg-green-100 text-green-700 border-green-300", dot: "bg-green-500", label: "Alto" },
@@ -42,11 +43,11 @@ function EstoqueXBZ({ search, categoria }: { search: string; categoria: string }
     return parentProducts.filter((p) => {
       if (categoria !== "todas" && p.categoria !== categoria) return false;
       if (!term) return true;
-      if (p.nome.toLowerCase().includes(term)) return true;
-      if (p.codigo_amigavel.toLowerCase().includes(term)) return true;
+      if (semAcento(p.nome).includes(semAcento(term))) return true;
+      if (semAcento(p.codigo_amigavel).includes(semAcento(term))) return true;
       const prefixo = extractPrefixo(p.codigo_amigavel);
       const pvars = variantesByPrefixo.get(prefixo) ?? [];
-      return pvars.some((v) => v.codigo_amigavel.toLowerCase().includes(term));
+      return pvars.some((v) => semAcento(v.codigo_amigavel).includes(semAcento(term)));
     });
   }, [parentProducts, variantesByPrefixo, search, categoria]);
 
@@ -163,11 +164,11 @@ function EstoqueProprio({ search, categoria }: { search: string; categoria: stri
     return parentProducts.filter((p) => {
       if (categoria !== "todas" && p.categoria !== categoria) return false;
       if (!term) return true;
-      if (p.nome.toLowerCase().includes(term)) return true;
-      if (p.codigo_amigavel.toLowerCase().includes(term)) return true;
+      if (semAcento(p.nome).includes(semAcento(term))) return true;
+      if (semAcento(p.codigo_amigavel).includes(semAcento(term))) return true;
       const prefixo = extractPrefixo(p.codigo_amigavel);
       const pvars = variantesByPrefixo.get(prefixo) ?? [];
-      return pvars.some((v) => v.codigo_amigavel.toLowerCase().includes(term));
+      return pvars.some((v) => semAcento(v.codigo_amigavel).includes(semAcento(term)));
     });
   }, [parentProducts, variantesByPrefixo, search, categoria]);
 

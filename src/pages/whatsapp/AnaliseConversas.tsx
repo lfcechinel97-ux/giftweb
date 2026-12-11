@@ -22,6 +22,7 @@ import ListaConversas from "./AbaConversas";
 import AbaBusca from "./AbaBusca";
 import AbaOrigem from "./AbaOrigem";
 import AbaLeadsMeta from "./AbaLeadsMeta";
+import { semAcento } from "@/utils/semAcento";
 
 /* Conversas do comercial (/whatsapp), importadas do Data Crazy pela edge
    function analisar-conversas-comercial. Sem IA (removida por custo):
@@ -120,7 +121,7 @@ export default function AnaliseConversas() {
         || (etapaFiltro === "consultor" && !!c.mensagens_consultor)
         || (etapaFiltro === "sem_resposta" && !!c.cliente_sem_resposta)) &&
       (!termo || [c.contato_nome, c.contato_telefone, c.atendente, c.primeira_mensagem_cliente, c.campanha, c.lead?.nome, c.lead?.email]
-        .some((v) => v?.toLowerCase().includes(termo))),
+        .some((v) => semAcento(v).includes(semAcento(termo)))),
     );
   }, [conversas, vendedor, origemFiltro, etapaFiltro, busca]);
 

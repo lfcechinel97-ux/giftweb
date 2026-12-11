@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { ChevronDown, Check, Search, LayoutGrid, ChevronRight } from "lucide-react";
 import { CATEGORY_GROUPS } from "@/config/categoryGroups";
 import { useBaseCategories } from "@/hooks/useBaseCategories";
+import { semAcento } from "@/utils/semAcento";
 
 interface Props {
   value: string | null;
@@ -52,7 +53,7 @@ const CatalogGroupedCategoryPicker = ({ value, onChange, variant = "bar" }: Prop
   const flatMatches = isSearching
     ? CATEGORY_GROUPS.flatMap((g) =>
         g.items
-          .filter((it) => (labelBySlug.get(it.slug) || it.name).toLowerCase().includes(q))
+          .filter((it) => semAcento((labelBySlug.get(it.slug) || it.name)).includes(semAcento(q)))
           .map((it) => ({ ...it, group: g.title }))
       )
     : [];

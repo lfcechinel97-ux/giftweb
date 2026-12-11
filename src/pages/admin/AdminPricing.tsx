@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { MultiplierStepper } from "@/components/admin/MultiplierStepper";
 import { VOLUME_TIERS, getMarkup, getDesconto, COST_BANDS, type CostBand } from "@/utils/price";
+import { semAcento } from "@/utils/semAcento";
 
 type TierRow = { qty: number; multiplicador: number };
 type BandConfig = { min: number; max: number; tiers: TierRow[] };
@@ -259,7 +260,7 @@ export default function AdminPricing() {
     const q = search.trim().toLowerCase();
     if (!q) return categories;
     return categories.filter(
-      (c) => c.label.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q),
+      (c) => semAcento(c.label).includes(semAcento(q)) || semAcento(c.slug).includes(semAcento(q)),
     );
   }, [categories, search]);
 

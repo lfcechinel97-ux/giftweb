@@ -132,7 +132,15 @@ const Card = memo(function Card({
   // por toque (celular). A opacidade vai inline de proposito: com classe + CSS
   // alguma regra do site vencia a especificidade e a troca nao acontecia.
   const [mostrandoAlt, setMostrandoAlt] = useState(fotoInicial === "segunda");
+  // Depois que o cliente escolhe a foto pela seta, o hover não troca mais
+  // (dá pra deixar parado na 2ª foto, com as cores, e tirar print).
+  const [escolheu, setEscolheu] = useState(false);
   const temSegunda = !!p.imagem_secundaria_url;
+  const alternar = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEscolheu(true);
+    setMostrandoAlt((v) => !v);
+  };
   const passo = passoDaQuantidade(p);
 
   // Produto sem as tres faixas configuradas cai no "a partir de" de antes.
@@ -143,9 +151,8 @@ const Card = memo(function Card({
     <article className="gwc-card">
       <div
         className={`gwc-ph ${temSegunda ? "tem2" : ""}`}
-        onMouseEnter={temSegunda && !usouToque() ? () => setMostrandoAlt(true) : undefined}
-        onMouseLeave={temSegunda && !usouToque() ? () => setMostrandoAlt(false) : undefined}
-        onClick={temSegunda ? () => setMostrandoAlt((v) => !v) : undefined}
+        onMouseEnter={temSegunda && !usouToque() && !escolheu ? () => setMostrandoAlt(fotoInicial !== "segunda") : undefined}
+        onMouseLeave={temSegunda && !usouToque() && !escolheu ? () => setMostrandoAlt(fotoInicial === "segunda") : undefined}
       >
         {topN ? <span className="gwc-topn">TOP {topN}</span> : p.destaque && <span className="gwc-tag">Mais vendido</span>}
         {p.imagem_url && (
@@ -167,15 +174,17 @@ const Card = memo(function Card({
           />
         )}
         {temSegunda && (
-          <span className="gwc-lupa" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          <button
+            type="button"
+            className={`gwc-seta ${mostrandoAlt ? "volta" : ""}`}
+            onClick={alternar}
+            aria-label={mostrandoAlt ? "Ver a primeira foto" : "Ver a segunda foto"}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"
               strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <path d="M21 15l-5-5L5 21" />
+              <path d={mostrandoAlt ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
             </svg>
-            2
-          </span>
+          </button>
         )}
       </div>
       <div className="gwc-info">

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Minus, Check, ShoppingBag } from "lucide-react";
 import { formatarBRL } from "@/utils/price";
@@ -10,6 +10,7 @@ import { useQuotation } from "@/contexts/QuotationContext";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { nomeProduto } from "@/utils/nomeProduto";
+import { fotosDoCard } from "@/utils/fotoCapa";
 
 type Product = Tables<"products_cache">;
 
@@ -28,7 +29,6 @@ interface CatalogProductCardProps {
 }
 
 const MAX_DOTS = 5;
-const CYCLE_INTERVAL = 1500;
 const FADE_DURATION = 200;
 
 export const CatalogProductCardSkeleton = () => (
@@ -51,63 +51,13 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
   const [qty, setQty] = useState(20);
   const [justAdded, setJustAdded] = useState(false);
 
-  // Image cycling
-  const images = useRef<string[]>([]);
-  if (images.current.length === 0 && image_url) {
-    images.current = [image_url];
-    if (image_urls && image_urls.length > 0) {
-      image_urls.forEach(img => {
-        if (img && !images.current.includes(img)) images.current.push(img);
-      });
-    }
-    if (variantes && variantes.length > 0) {
-      variantes.forEach(v => {
-        if (v.image && !images.current.includes(v.image)) images.current.push(v.image);
-      });
-    }
-  }
-
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [fading, setFading] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cycleRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const isHovering = useRef(false);
-
-  const clearTimers = useCallback(() => {
-    if (cycleRef.current) { clearInterval(cycleRef.current); cycleRef.current = null; }
-    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-  }, []);
-
-  const goToIndex = useCallback((idx: number) => {
-    setFading(true);
-    timerRef.current = setTimeout(() => {
-      setActiveIdx(idx);
-      setFading(false);
-    }, FADE_DURATION);
-  }, []);
-
-  const startCycle = useCallback(() => {
-    if (images.current.length <= 1) return;
-    isHovering.current = true;
-    let idx = 1;
-    cycleRef.current = setInterval(() => {
-      if (!isHovering.current) return;
-      goToIndex(idx % images.current.length);
-      idx++;
-    }, CYCLE_INTERVAL);
-  }, [goToIndex]);
-
-  const stopCycle = useCallback(() => {
-    isHovering.current = false;
-    clearTimers();
-    setFading(true);
-    timerRef.current = setTimeout(() => {
-      setActiveIdx(0);
-      setFading(false);
-    }, FADE_DURATION);
-  }, [clearTimers]);
-
-  useEffect(() => () => clearTimers(), [clearTimers]);
+  // Capa na cor preta (padrão do site); no hover aparece outra cor.
+  const { capa, alternativa } = fotosDoCard(
+    { cor, image: image_url, estoque },
+    variantes?.map((v) => ({ cor: v.cor, image: v.image, estoque: v.estoque })),
+    image_urls,
+  );
+  const [hover, setHover] = useState(false);
 
   if (!image_url || image_url.includes("placehold.co")) return null;
 
@@ -131,7 +81,7 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
   );
   const isOutOfStock = aggregatedStock === 0;
 
-  const displayImage = images.current[activeIdx] || image_url;
+  const displayImage = capa || image_url;
 
   const handleAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -140,7 +90,7 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
       {
         id: product.id,
         name: nome,
-        image: image_url || "/placeholder-product.webp",
+        image: displayImage || "/placeholder-product.webp",
         precoBase: temPreco(product) ? product.preco_base : null,
         precoFaixas: product.preco_faixas,
         codigo_amigavel,
@@ -155,8 +105,8 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
   return (
     <div
       className="rounded-lg border border-border bg-card overflow-hidden group transition-colors duration-200 hover:border-green-cta animate-fade-in"
-      onMouseEnter={startCycle}
-      onMouseLeave={stopCycle}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
     >
       <Link to={href} className="block">
         <div className="relative aspect-square bg-secondary overflow-hidden">
@@ -169,11 +119,19 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
             width={400}
             height={400}
             className="w-full h-full object-cover"
-            style={{
-              opacity: fading ? 0 : 1,
-              transition: `opacity ${FADE_DURATION}ms ease`,
-            }}
           />
+          {alternativa && (
+            <img
+              src={alternativa}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              width={400}
+              height={400}
+              className="absolute inset-0 w-full h-full object-cover bg-secondary pointer-events-none"
+              style={{ opacity: hover ? 1 : 0, transition: `opacity ${FADE_DURATION}ms ease` }}
+            />
+          )}
           {isOutOfStock && (
             <span className="absolute top-2 left-2 bg-muted text-muted-foreground border border-border text-[10px] font-medium px-2 py-0.5 rounded pointer-events-none">
               Fora de Estoque

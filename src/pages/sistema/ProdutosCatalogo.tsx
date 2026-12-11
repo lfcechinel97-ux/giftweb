@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { fetchProductGroup, useSistemaProducts, type SistemaProduct } from "./useSistemaProducts";
 import { formatBRL } from "@/contexts/SistemaContext";
 import CustomProdutosList from "./CustomProdutosList";
+import { semAcento } from "@/utils/semAcento";
 
 
 function VarianteRow({ v }: { v: SistemaProduct }) {
@@ -171,10 +172,10 @@ export default function ProdutosCatalogo() {
       if (mostrar === "sem_foto" && p.has_image) return false;
       if (!term) return true;
       // busca por nome, codigo, ou codigo de variante
-      if (p.nome.toLowerCase().includes(term)) return true;
-      if (p.codigo_amigavel.toLowerCase().includes(term)) return true;
+      if (semAcento(p.nome).includes(semAcento(term))) return true;
+      if (semAcento(p.codigo_amigavel).includes(semAcento(term))) return true;
       const pvars = variantesByParent.get(p.id) ?? [];
-      return pvars.some(v => v.codigo_amigavel.toLowerCase().includes(term));
+      return pvars.some(v => semAcento(v.codigo_amigavel).includes(semAcento(term)));
     });
   }, [parentProducts, searchResults, variantesByParent, search, categoria, mostrar]);
 

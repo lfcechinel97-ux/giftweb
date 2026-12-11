@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { useQuotation } from "@/contexts/QuotationContext";
 import type { Tables } from "@/integrations/supabase/types";
 import { nomeProduto } from "@/utils/nomeProduto";
+import { fotosDoCard } from "@/utils/fotoCapa";
 import TabelaFaixas from "@/components/TabelaFaixas";
 
 import { enviarImagemPublica } from "@/components/personalizar/amostraVirtual";
@@ -40,6 +41,20 @@ interface VariantInfo {
 }
 
 const QUANTITIES = [20, 50, 100, 200, 300, 500, 1000];
+
+/** Cor que abre na página: a preta (mesma capa dos cards) quando o link é do
+ *  produto principal; link de uma cor específica abre nessa cor. */
+function varianteInicial(
+  data: { slug: string | null; cor: string | null; codigo_amigavel: string; image_url: string | null; estoque: number | null; is_variante: boolean | null },
+  base: { variantes: unknown },
+): VariantInfo {
+  const propria: VariantInfo = { slug: data.slug || '', cor: data.cor, codigo_amigavel: data.codigo_amigavel, image: data.image_url, estoque: data.estoque };
+  if (data.is_variante) return propria;
+  const vars = Array.isArray(base.variantes) ? (base.variantes as VariantInfo[]) : [];
+  const { corCapa } = fotosDoCard({ cor: data.cor, image: data.image_url, estoque: data.estoque }, vars);
+  if (!corCapa || corCapa === data.cor) return propria;
+  return vars.find((v) => v.cor === corCapa && v.slug && v.slug !== data.slug) ?? propria;
+}
 const QTD_MINIMA = 20;
 
 const ProductDetail = () => {
@@ -96,13 +111,7 @@ const ProductDetail = () => {
         }
 
         setProduct(baseProduct);
-        setSelectedVariant({
-          slug: data.slug || '',
-          cor: data.cor,
-          codigo_amigavel: data.codigo_amigavel,
-          image: data.image_url,
-          estoque: data.estoque,
-        });
+        setSelectedVariant(varianteInicial(data, baseProduct));
         setActiveImg(0);
 
         const { data: relatedData } = await supabase
