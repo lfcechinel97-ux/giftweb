@@ -108,6 +108,13 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   const logoObjRef = useRef<FabricImage | null>(null);
   const posicaoRef = useRef<Posicao | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const painelRef = useRef<HTMLElement>(null);
+
+  // Trocar de passo (logo -> gravação e volta) começa o painel do topo; no
+  // celular a rolagem ficava lá embaixo, onde o passo anterior terminou.
+  useEffect(() => {
+    painelRef.current?.scrollTo({ top: 0 });
+  }, [etapa]);
 
   // Ao abrir: volta pro começo, na foto e no material do produto atual.
   useEffect(() => {
@@ -527,7 +534,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
           </div>
 
           {/* Painel lateral */}
-          <aside className="flex-[2] md:flex-none md:w-[340px] min-h-0 border-t md:border-t-0 md:border-l border-border overflow-y-auto p-4 md:p-5 space-y-5">
+          <aside ref={painelRef} className="flex-[2] md:flex-none md:w-[340px] min-h-0 border-t md:border-t-0 md:border-l border-border overflow-y-auto p-4 md:p-5 space-y-5">
             <input
               ref={inputRef}
               type="file"
