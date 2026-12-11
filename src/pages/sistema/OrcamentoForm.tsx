@@ -16,6 +16,7 @@ import RecorteQuadrado from "@/components/sistema/RecorteQuadrado";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { OPCOES_PERSONALIZACAO, resumoPersonalizacao, type TipoPersonalizacao } from "@/lib/personalizacao";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
 import { Truck } from "lucide-react";
 
 // jsPDF (~400 KB) só é baixado quando o PDF é gerado, não ao abrir a tela.
@@ -1147,6 +1148,16 @@ export const OrcamentoForm: React.FC = () => {
   );
 };
 
+/** Estoque de uma linha de products_cache: variante usa `estoque`; pai usa
+ *  `estoque_total` (soma das cores). null quando o produto não informa. */
+function estoqueDoProduto(p: any): number | null {
+  if (!p) return null;
+  const v = p.is_variante
+    ? (p.estoque ?? p.stock ?? p.estoque_total)
+    : (p.estoque_total ?? p.estoque ?? p.stock);
+  return typeof v === "number" ? Math.max(0, v) : null;
+}
+
 interface ItemDialogProps {
   item: QuoteItem | null;
   parentProducts: any[];
@@ -1256,6 +1267,34 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
   }, [selectedProduct, getParentWithVariants]);
 
   const variantes = produtoVariantes;
+
+  // Estoque do fornecedor (products_cache, gravado pelo sync da XBZ). Com cor
+  // escolhida vale o da cor; sem cor, o total do grupo.
+  const estoqueSelecionado: number | null = useMemo(() => {
+    if (!selectedProduct || selectedProduct.is_custom) return null;
+    if (selectedVariant) return estoqueDoProduto(selectedVariant);
+    if (variantes.length > 0) {
+      const soma = variantes.reduce((t, v) => t + (estoqueDoProduto(v) ?? 0), 0);
+      return Math.max(soma, estoqueDoProduto(selectedProduct) ?? 0);
+    }
+    return estoqueDoProduto(selectedProduct);
+  }, [selectedProduct, selectedVariant, variantes]);
+
+  const { data: ultimaSync } = useQuery({
+    queryKey: ["sistema", "ultima-sync-estoque"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("products_cache")
+        .select("ultima_sync")
+        .not("ultima_sync", "is", null)
+        .order("ultima_sync", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!data?.ultima_sync) return null;
+      return new Date(data.ultima_sync).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    },
+    staleTime: 10 * 60 * 1000,
+  });
 
   const priceRows = useMemo(() => {
     if (!selectedProduct) return null;
@@ -1471,7 +1510,18 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                             {(p.vezes_orcado ?? 0) > 0 && <span className="ml-2 inline-block text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-normal align-middle">Orçado {p.vezes_orcado}×</span>}
                             </p>
                             <p className="text-xs text-gray-500">{p.codigo_amigavel || p.slug}</p>
-                            <p className="text-xs text-primary">{formatCurrency(p.preco_custo ? getEffectiveUnitPrice(p.tabela_precos, p.preco_custo, 1) : 0)}</p>
+                            <p className="text-xs text-primary">
+                              {formatCurrency(p.preco_custo ? getEffectiveUnitPrice(p.tabela_precos, p.preco_custo, 1) : 0)}
+                              {!p.is_custom && (() => {
+                                const est = estoqueDoProduto(p);
+                                if (est === null) return null;
+                                return (
+                                  <span className={`ml-2 ${est > 0 ? "text-gray-500" : "text-red-600 font-medium"}`}>
+                                    · {est > 0 ? `${est.toLocaleString("pt-BR")} em estoque` : "Sem estoque"}
+                                  </span>
+                                );
+                              })()}
+                            </p>
                           </div>
 
                         </button>
@@ -1532,9 +1582,11 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                               <span>{v.cor || v.codigo_amigavel || v.slug}</span>
                               {estoque !== null && (
                                 <span className={`text-[10px] font-normal ${
-                                  selectedVariant?.slug === v.slug ? "text-white/70" : "text-gray-400"
+                                  selectedVariant?.slug === v.slug
+                                    ? "text-white/70"
+                                    : estoque > 0 ? "text-gray-400" : "text-red-600 font-medium"
                                 }`}>
-                                  {estoque} em estoque
+                                  {estoque > 0 ? `${estoque.toLocaleString("pt-BR")} em estoque` : "Sem estoque"}
                                 </span>
                               )}
                             </button>
@@ -1638,6 +1690,28 @@ export const ItemDialog: React.FC<ItemDialogProps> = ({
                         }
                       }}
                     />
+                    {estoqueSelecionado !== null && (
+                      <div className={`mt-2 rounded-lg px-3 py-2 text-xs ${
+                        quantidade > estoqueSelecionado
+                          ? "bg-red-50 text-red-700 border border-red-200"
+                          : "bg-gray-50 text-gray-600"
+                      }`}>
+                        <p>
+                          Estoque {selectedVariant ? (selectedVariant.cor || selectedVariant.codigo_amigavel) : variantes.length > 0 ? "(todas as cores)" : ""}:{" "}
+                          <strong>{estoqueSelecionado.toLocaleString("pt-BR")} un.</strong>
+                        </p>
+                        {quantidade > estoqueSelecionado && (
+                          <p className="mt-0.5 font-medium">
+                            {estoqueSelecionado > 0
+                              ? `Quantidade acima do estoque — faltam ${(quantidade - estoqueSelecionado).toLocaleString("pt-BR")} un.`
+                              : "Produto sem estoque no fornecedor."}
+                          </p>
+                        )}
+                        {ultimaSync && (
+                          <p className="mt-0.5 text-[10px] text-gray-400">Atualizado em {ultimaSync}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div>

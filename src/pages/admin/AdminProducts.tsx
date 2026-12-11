@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,8 @@ type ProductRow = {
   tabela_precos: any;
 };
 
+const AdminProductEditor = lazy(() => import('./AdminProductEdit').then((m) => ({ default: m.AdminProductEditor })));
+
 async function fetchProducts(search: string, category: string, status: string, page: number, pageSize: number) {
   const { data, error } = await supabase.rpc('admin_search_products' as any, {
     p_search: search || null,
@@ -69,6 +72,7 @@ export default function AdminProducts() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [expandedPriceId, setExpandedPriceId] = useState<string | null>(null);
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -351,7 +355,7 @@ export default function AdminProducts() {
                     onClick={() => toggleHidden(p.id, !!p.is_hidden)}>
                     {p.is_hidden ? <Eye className="h-4 w-4 text-muted-foreground" /> : <EyeOff className="h-4 w-4 text-muted-foreground" />}
                   </Button>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar" onClick={() => navigate(`/admin/produtos/${p.id}`)}>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar" onClick={() => setEditingId(p.id)}>
                     <Pencil className="h-4 w-4 text-muted-foreground" />
                   </Button>
                   {p.slug && (
@@ -425,6 +429,32 @@ export default function AdminProducts() {
           </button>
         </div>
       )}
+
+      {/* Editar abre num popup: ao fechar a lista segue na mesma página e rolagem. */}
+      <Dialog
+        open={!!editingId}
+        onOpenChange={(aberto) => {
+          if (aberto) return;
+          setEditingId(null);
+          queryClient.invalidateQueries({ queryKey: ['admin-products'] });
+        }}
+      >
+        <DialogContent className="max-w-6xl w-[95vw] max-h-[92vh] overflow-y-auto p-6">
+          <DialogTitle className="sr-only">Editar produto</DialogTitle>
+          {editingId && (
+            <Suspense fallback={<p className="py-16 text-center text-sm text-muted-foreground">Carregando...</p>}>
+              <AdminProductEditor
+                id={editingId}
+                emPopup
+                onClose={() => {
+                  setEditingId(null);
+                  queryClient.invalidateQueries({ queryKey: ['admin-products'] });
+                }}
+              />
+            </Suspense>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

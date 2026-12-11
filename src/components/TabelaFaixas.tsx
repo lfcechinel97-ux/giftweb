@@ -21,26 +21,25 @@ export default function TabelaFaixas({ preco, qty, onEscolher, className = "" }:
   if (qty != null) faixas.forEach((f, i) => { if (f.qty <= qty) ativa = i; });
 
   return (
-    <div className={`grid grid-cols-3 gap-1.5 ${className}`}>
+    <div className={`nome-produto grid grid-cols-3 gap-4 ${className}`}>
       {faixas.map((f, i) => {
-        const ultima = i === faixas.length - 1;
-        const estilo = i === ativa
-          ? "border-foreground ring-1 ring-foreground bg-card"
-          : ultima
-            ? "border-green-cta/40 bg-green-cta/10 hover:border-green-cta"
-            : "border-border bg-secondary hover:border-muted-foreground";
+        const marcada = i === ativa;
         return (
           <button
             key={f.qty}
             type="button"
             onClick={onEscolher ? () => onEscolher(f.qty) : undefined}
             disabled={!onEscolher}
-            className={`rounded-lg border px-1 py-2 text-center leading-tight transition-colors disabled:cursor-default ${estilo}`}
+            aria-pressed={marcada}
+            className="text-left leading-tight disabled:cursor-default group"
           >
-            <span className="block text-[11px] text-muted-foreground whitespace-nowrap">{f.qty}{ultima ? "+" : ""} un.</span>
-            <span className={`block text-sm md:text-base font-semibold whitespace-nowrap ${ultima ? "text-green-cta" : "text-foreground"}`}>
+            <span className={`block text-[13px] whitespace-nowrap transition-colors ${marcada ? "text-[#1E3A6E]" : "text-[#7A8AA8] group-hover:text-[#1E3A6E]"}`}>
+              {f.qty} unid.
+            </span>
+            <span className="block mt-0.5 text-xl md:text-[22px] text-[#0B1F44] whitespace-nowrap">
               {formatarBRL(f.unit)}
             </span>
+            <span className={`block mt-1 h-0.5 w-6 rounded-full transition-colors ${marcada ? "bg-[#0B1F44]" : "bg-transparent"}`} />
           </button>
         );
       })}

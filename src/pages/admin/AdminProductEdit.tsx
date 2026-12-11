@@ -191,6 +191,12 @@ function ImageGallery({
 export default function AdminProductEdit() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  return <AdminProductEditor id={id} onClose={() => navigate('/admin/produtos')} />;
+}
+
+/** Editor do produto. Na lista de produtos abre num popup (emPopup): fechar
+ *  não troca de página, então a lista continua na página e na rolagem de antes. */
+export function AdminProductEditor({ id, onClose, emPopup = false }: { id?: string; onClose: () => void; emPopup?: boolean }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -565,9 +571,11 @@ export default function AdminProductEdit() {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <Button variant="ghost" size="sm" onClick={() => navigate('/admin/produtos')}>
-        <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
-      </Button>
+      {!emPopup && (
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
+        </Button>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-8">
         {/* Left column */}
