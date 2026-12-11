@@ -7,7 +7,7 @@ import { bitmapDeImagem, recortarVazio, type Bitmap, type OpcaoFundo } from "./f
 import { apagarNoPontoAsync, opcoesFundoAsync } from "./fundoCliente";
 import { MATERIAIS, TECNICAS_POR_MATERIAL, TECNICAS_PUBLICAS, detectarMaterial, type Material, type TecnicaPublica } from "./materiais";
 import { aplicarAcabamento, carregarImagem, lerLogo, luminanciaRegiao, reduzirComQualidade, type CorGravacao } from "./acabamento";
-import { BASE_PRODUTO, carregarMarca, montarCena } from "./cena";
+import { BASE_PRODUTO, carregarFundo, montarCena } from "./cena";
 
 interface Props {
   open: boolean;
@@ -187,7 +187,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, areaEl]);
 
-  // ── Cena: fundo branco com marca d'água, foto do produto no tamanho escolhido e rodapé com contatos.
+  // ── Cena: arte de fundo da Gift Web (marca d'água + rodapé com contatos) e a foto do produto no tamanho escolhido.
   useEffect(() => {
     if (!open || !foto) return;
     let cancelado = false;
@@ -197,9 +197,9 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
         img = await emCarga(() => lerFotoProduto(foto));
         fotosCache.current.set(foto, img);
       }
-      const marca = await carregarMarca();
+      const fundo = await carregarFundo();
       if (cancelado) return;
-      const { cena, produto: caixa } = montarCena(img, marca, tamanhoProduto);
+      const { cena, produto: caixa } = montarCena(img, fundo, tamanhoProduto);
       cenaRef.current = cena;
       produtoRef.current = caixa;
       ajustarCanvas();
@@ -421,7 +421,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     if (!canvas || !cena) return;
     try {
       canvas.discardActiveObject();
-      // Sempre na resolução da cena (1200x1400), seja qual for o tamanho da tela.
+      // Sempre na resolução da cena (1200x1404), seja qual for o tamanho da tela.
       const mult = Math.max(1, cena.width / canvas.getWidth());
       // Logo na resolução do arquivo final (a da tela ficaria borrada ampliada).
       const p = posicaoRef.current ?? posicaoPadrao();
