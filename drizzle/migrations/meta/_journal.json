@@ -43,6 +43,13 @@
       "when": 1795646699972,
       "tag": "0005_catalog_max_price_visible",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796963171456,
+      "tag": "0006_sync_xbz_12h_e_16h",
+      "breakpoints": true
     }
   ]
 }
