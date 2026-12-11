@@ -4,7 +4,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
 import { formatarBRL, formatPercent2 } from "@/utils/price";
-import { linhasDePreco, precoMinimo, precoPadrao, precoUnitario, temPreco } from "@/utils/precoVenda";
+import { linhasDePreco, precoPadrao, precoUnitario, temPreco } from "@/utils/precoVenda";
 import { COLUNAS_PRODUTO_PUBLICO, type ProdutoPublico } from "@/utils/colunasProdutoPublico";
 import { getCorHex } from "@/utils/colorHex";
 import { SITE_URL } from "@/config/site";
@@ -20,6 +20,8 @@ import { Minus, Plus, X, Ruler, Weight, ArrowUpDown, MoveHorizontal, Truck, Pale
 import { toast } from "sonner";
 import { useQuotation } from "@/contexts/QuotationContext";
 import type { Tables } from "@/integrations/supabase/types";
+import { nomeProduto } from "@/utils/nomeProduto";
+import TabelaFaixas from "@/components/TabelaFaixas";
 
 // Simulador "Personalizar com a minha logo": em teste, o botão só aparece
 // com ?simulador=1 na URL. Para liberar a todos os clientes, troque por true.
@@ -239,8 +241,9 @@ const ProductDetail = () => {
       }
     }
 
-    return merged;
-  }, [product, currentVariantData]);
+    // Cor sem estoque não aparece (só a que está aberta, se for o caso).
+    return merged.filter((v) => (v.estoque ?? 1) > 0 || v.slug === slug);
+  }, [product, currentVariantData, slug]);
 
   // Active variant = the one selected locally (defaults to the URL slug on load)
   const activeVariantSlug = selectedVariant?.slug || product?.slug || '';
@@ -259,10 +262,9 @@ const ProductDetail = () => {
 
   const displayCodigo = selectedVariant?.codigo_amigavel || product?.codigo_amigavel || '';
   const displayEstoque = selectedVariant?.estoque ?? product?.estoque;
-  const displayNome = product?.nome || '';
+  const displayNome = nomeProduto(product?.nome);
 
   const precoAtual = precoUnitario(product, qty);
-  const precoMin = precoMinimo(product);
 
   const tableRows = useMemo(
     () => linhasDePreco(product, QUANTITIES),
@@ -336,11 +338,11 @@ const ProductDetail = () => {
   return (
     <>
       <Helmet>
-        <title>{product.nome} | Gift Web Brindes Personalizados</title>
-        <meta name="description" content={`${product.nome} personalizado para empresas. Solicite orçamento.`} />
+        <title>{displayNome} | Gift Web Brindes Personalizados</title>
+        <meta name="description" content={`${displayNome} personalizado para empresas. Solicite orçamento.`} />
         <link rel="canonical" href={canonicalUrl} />
-        <meta property="og:title" content={`${product.nome} | Gift Web Brindes Personalizados`} />
-        <meta property="og:description" content={`${product.nome} personalizado para empresas. Solicite orçamento.`} />
+        <meta property="og:title" content={`${displayNome} | Gift Web Brindes Personalizados`} />
+        <meta property="og:description" content={`${displayNome} personalizado para empresas. Solicite orçamento.`} />
         {product.image_url && <meta property="og:image" content={product.image_url} />}
         <meta property="og:url" content={canonicalUrl} />
         <script type="application/ld+json">
@@ -371,7 +373,7 @@ const ProductDetail = () => {
               items={[
                 { label: "Início", href: "/" },
                 { label: categorySlug.charAt(0).toUpperCase() + categorySlug.slice(1), href: `/${categorySlug}` },
-                { label: product.nome },
+                { label: displayNome },
               ]}
             />
 
@@ -487,7 +489,7 @@ const ProductDetail = () => {
 
               {/* RIGHT: Info */}
               <div className="flex flex-col gap-3 w-full min-w-0">
-                <h1 className="font-black text-xl md:text-2xl leading-snug text-foreground break-words">{displayNome}</h1>
+                <h1 className="nome-produto text-2xl md:text-[28px] leading-snug text-foreground break-words">{displayNome}</h1>
 
                 {/* Variant selector — image thumbnails */}
                 {allVariants.length > 1 ? (
@@ -577,13 +579,13 @@ const ProductDetail = () => {
 
                 {/* Price */}
                 {temPreco(product) && (() => {
-                  const precoPix = precoMin * 0.97;
-                  const parcela2x = precoMin / 2;
+                  // PIX e parcelas pelo preço da quantidade escolhida.
+                  const precoPix = precoAtual * 0.97;
+                  const parcela2x = precoAtual / 2;
                   return (
                     <div>
-                      <span className="text-green-cta font-bold text-lg md:text-xl block leading-tight">
-                        A partir de {formatarBRL(precoMin)} / unidade
-                      </span>
+                      <p className="text-xs text-muted-foreground mb-1.5">Preço por unidade</p>
+                      <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
                       <p className="text-muted-foreground text-xs mt-1">💲 No PIX: {formatarBRL(precoPix)} (economia de 3%)</p>
                       <p className="text-muted-foreground text-xs">ou 2x de {formatarBRL(parcela2x)} sem juros no cartão</p>
                       <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">

@@ -4,6 +4,7 @@ import { precoPadrao, temPreco } from "@/utils/precoVenda";
 import { ProductCache } from "@/hooks/useHomepageData";
 import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 interface Props {
   products: ProductCache[];
@@ -60,8 +61,8 @@ const LaunchSection = ({ products, loading }: Props) => {
                         </div>
                       )}
                     </div>
-                    <h4 className="font-bold text-foreground text-sm leading-tight line-clamp-2 mb-1">
-                      {p.nome}
+                    <h4 className="nome-produto text-foreground text-sm leading-tight line-clamp-2 mb-1">
+                      {nomeProduto(p.nome)}
                     </h4>
                     {p.cor && <p className="text-muted-foreground text-xs mb-0.5">Cor: {p.cor}</p>}
                     <p className="text-muted-foreground text-xs mb-0.5">A partir de</p>

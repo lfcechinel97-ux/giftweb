@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useQuotation } from "@/contexts/QuotationContext";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 type Product = Tables<"products_cache">;
 
@@ -117,8 +118,10 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
   const href = slug ? `/catalogo/produto/${slug}` : `/catalogo/produto/${codigo_amigavel}`;
 
   const hasVariants = variantes && variantes.length > 0;
+  // Cores sem estoque não aparecem.
   const allColorOptions = hasVariants
-    ? [{ cor: cor || '', image: image_url || '' }, ...variantes.map(v => ({ cor: v.cor, image: v.image }))]
+    ? [{ cor: cor || '', image: image_url || '', estoque: estoque ?? 0 }, ...variantes.map(v => ({ cor: v.cor, image: v.image, estoque: v.estoque ?? 0 }))]
+        .filter((v) => v.estoque > 0)
     : [];
 
   const aggregatedStock = estoque_total ?? (
@@ -144,7 +147,7 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
       },
       qty
     );
-    toast.success(`${nome} adicionado ao orçamento`, { duration: 3000 });
+    toast.success(`${nomeProduto(nome)} adicionado ao orçamento`, { duration: 3000 });
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 2000);
   };
@@ -181,8 +184,8 @@ const CatalogProductCard = ({ product, priority = false }: CatalogProductCardPro
 
       <div className="p-3 md:p-4 flex flex-col gap-1.5">
         <Link to={href}>
-          <h4 className="font-bold text-foreground text-xs md:text-[13px] leading-tight line-clamp-2 uppercase tracking-wide">
-            {nome}
+          <h4 className="nome-produto text-foreground text-[13px] md:text-sm leading-tight line-clamp-2">
+            {nomeProduto(nome)}
           </h4>
         </Link>
 

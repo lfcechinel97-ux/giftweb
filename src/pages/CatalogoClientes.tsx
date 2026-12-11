@@ -7,6 +7,7 @@ import {
   type FaixaPreco, brl, brlPartes, faixasDoProduto, indiceDaFaixa,
   passoDaQuantidade, quantidadeInicial, quantidadePadrao, type ProdutoComPreco,
 } from "@/lib/catalogoPrecos";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 /**
  * Catálogo enviado por link no WhatsApp.
@@ -181,7 +182,7 @@ const Card = memo(function Card({
         {/* Código pai pequeno: quando o cliente manda print, o vendedor
             acha o produto na hora. */}
         <div className="gwc-tit">
-          <h3>{p.nome}</h3>
+          <h3 className="nome-produto">{nomeProduto(p.nome)}</h3>
           <span className="gwc-cod">Cód. {p.codigo}</span>
         </div>
         {p.cores?.length >= 2 && (

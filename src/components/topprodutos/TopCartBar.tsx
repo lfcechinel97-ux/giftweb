@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { formatarBRL } from "@/utils/price";
 import { useTopCart } from "@/contexts/TopProdutosCart";
 import { WHATSAPP_NUMBER } from "@/config/site";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 const TopCartBar = () => {
   const { items, totalItems, setQty, removeItem, clearAll } = useTopCart();
@@ -158,10 +159,9 @@ const TopCartBar = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h3
-                          className="text-[15px] font-normal text-navy leading-snug tracking-tight line-clamp-2"
-                          style={{ fontFamily: "'Georgia', serif" }}
+                          className="nome-produto text-[15px] text-navy leading-snug tracking-tight line-clamp-2"
                         >
-                          {i.nome}
+                          {nomeProduto(i.nome)}
                         </h3>
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 font-light">
                           {i.sku && (

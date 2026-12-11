@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { formatarBRL } from "@/utils/price";
 import { getCorHex } from "@/utils/colorHex";
 import type { Tile } from "./categoryPalettes";
+import { nomeProduto } from "@/utils/nomeProduto";
 
 export interface TopProductCor {
   nome: string;
@@ -239,8 +240,8 @@ const TopProductCard = ({
 
       <div className="mt-3 md:mt-4 px-0.5 md:px-1">
         <button type="button" onClick={open} className="text-left w-full">
-          <h3 className="font-normal text-navy leading-snug tracking-tight hover:text-green-cta transition-colors line-clamp-2 text-[13px] md:text-base">
-            {nome}
+          <h3 className="nome-produto text-navy leading-snug tracking-tight hover:text-green-cta transition-colors line-clamp-2 text-[13px] md:text-base">
+            {nomeProduto(nome)}
           </h3>
         </button>
 
