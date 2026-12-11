@@ -479,6 +479,20 @@ serve(async (req) => {
     console.log("[SYNC] Stage 1 OK - produtos:", produtos.length);
     if (!produtos.length) throw new Error("API retornou lista vazia");
 
+    // Trava de segurança: se a XBZ devolver uma lista bem menor que o normal
+    // (resposta cortada, instabilidade), não grava nada -- o site segue com o
+    // estoque da rodada anterior e o erro fica no sync_log.
+    if (!useMock) {
+      const { count: ativos } = await supabaseClient
+        .from("products_cache")
+        .select("id", { count: "exact", head: true })
+        .eq("ativo", true)
+        .not("ultima_sync", "is", null);
+      if (ativos && produtos.length < ativos * 0.5) {
+        throw new Error(`Lista da XBZ incompleta (${produtos.length} itens; hoje há ${ativos} ativos). Nada foi gravado.`);
+      }
+    }
+
     console.log("[SYNC] Stage 2: Deduplicating and grouping...");
     const produtosMap = new Map<string, any>();
     for (const p of produtos) {
