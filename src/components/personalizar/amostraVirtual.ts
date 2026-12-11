@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { QuotationItem } from "@/contexts/QuotationContext";
+import { corDoItem, corLegivel, nomeSemCor, type QuotationItem } from "@/contexts/QuotationContext";
 import { formatarBRL } from "@/utils/price";
 import { nomeProduto } from "@/utils/nomeProduto";
 import { SITE_URL } from "@/config/site";
@@ -168,12 +168,17 @@ export async function montarResumoPedido(
     const largura = L - x - M;
     ctx.fillStyle = "#0B1F44";
     ctx.font = `500 32px ${fonte}`;
-    const linhasNome = quebrar(ctx, nomeProduto(item.name), largura, 2);
+    const linhasNome = quebrar(ctx, nomeProduto(nomeSemCor(item)), largura, 2);
     linhasNome.forEach((t, i) => ctx.fillText(t, x, y + 40 + i * 40));
     let yy = y + 40 + linhasNome.length * 40;
     ctx.fillStyle = "#7A8AA8";
     ctx.font = `400 22px ${fonte}`;
-    ctx.fillText(`Cód. ${item.codigo_amigavel}${item.personalizada ? "  ·  personalizado com logo" : ""}`, x, yy);
+    const cor = corDoItem(item);
+    ctx.fillText(
+      [`Cód. ${item.codigo_amigavel}`, cor && `Cor: ${corLegivel(cor)}`, item.personalizada && "com logo"].filter(Boolean).join("  ·  "),
+      x,
+      yy,
+    );
     yy += 56;
     const u = unitario(item);
     ctx.fillStyle = "#1E3A6E";
