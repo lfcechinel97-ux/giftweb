@@ -5,8 +5,8 @@
 - [x] 2. Publicar `sync-products` sem alterar código, Calcme ou secrets.
 - [x] 3. Aplicar a agenda XBZ de 12h/16h e confirmar os cinco jobs.
 - [x] 4. Disparar uma sincronização manual.
-- [ ] 5. Confirmar `success` no `sync_log` após a conclusão.
-- [ ] 6. Confirmar data da atualização e totais de estoque dos produtos ativos.
+- [x] 5. Confirmar `success` no `sync_log` após a conclusão: 12.027 produtos, 11/12/2026 04:27:41 UTC, sem erro.
+- [x] 6. Confirmar data da atualização e totais de estoque dos produtos ativos: 04:27:05 UTC, 3.164 com estoque de 3.707 ativos não variantes.
 
 - [x] Deploy `sistema-criar-usuario` — 401 sem token confirmado
 - [x] C2: policies `auth_all_*` substituídas por `is_admin_user()` (7 tabelas)
