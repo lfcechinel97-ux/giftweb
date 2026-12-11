@@ -95,10 +95,10 @@ export function aplicarAcabamento(logo: HTMLImageElement | HTMLCanvasElement, o:
 
   ctx.drawImage(logo, 0, 0);
   if (o.cor.tipo === "solida") tingir(ctx, w, h, [o.cor.hex]);
-  if (o.tecnica === "dtf_uv" && o.verniz) envernizar(ctx, w, h);
-  if (o.tecnica === "dtf_textil") return { imagem: c, opacidade: 0.92, mescla: "source-over" };
+  if (o.tecnica === "dtf" && o.verniz) envernizar(ctx, w, h);
   if (o.tecnica === "silk") return { imagem: c, opacidade: 0.96, mescla: "source-over" };
-  return { imagem: c, opacidade: 0.98, mescla: "source-over" };
+  // DTF: no tecido a trama aparece um pouco por baixo.
+  return { imagem: c, opacidade: o.material === "tecido" ? 0.92 : 0.98, mescla: "source-over" };
 }
 
 /** Luminância média (0-255) de um retângulo da foto, ignorando fundo branco

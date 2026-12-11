@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { bitmapDeImagem, recortarVazio, type Bitmap, type OpcaoFundo } from "./fundoLogo";
 import { apagarNoPontoAsync, opcoesFundoAsync } from "./fundoCliente";
-import { MATERIAIS, TECNICAS_POR_MATERIAL, TECNICAS_PUBLICAS, detectarMaterial, type Material, type TecnicaPublica } from "./materiais";
+import { TECNICAS, TECNICAS_PUBLICAS, detectarMaterial, tecnicaIndicada, type Material, type TecnicaPublica } from "./materiais";
 import { aplicarAcabamento, carregarImagem, lerLogo, luminanciaRegiao, reduzirComQualidade, type CorGravacao } from "./acabamento";
 import { BASE_PRODUTO, carregarFundo, montarCena } from "./cena";
 
@@ -52,9 +52,10 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   const [escolha, setEscolha] = useState<string>("");
   const [edicoes, setEdicoes] = useState<Bitmap[]>([]);
   const [foto, setFoto] = useState<string>(fotoInicial || fotos[0] || "");
-  const materialDetectado = useMemo(() => detectarMaterial(produto), [produto]);
-  const [material, setMaterial] = useState<Material>(materialDetectado);
-  const [tecnica, setTecnica] = useState<TecnicaPublica>(TECNICAS_POR_MATERIAL[materialDetectado][0]);
+  // Material não aparece pro cliente: decide a técnica indicada e o tom do laser.
+  const material = useMemo(() => detectarMaterial(produto), [produto]);
+  const indicada = tecnicaIndicada(material);
+  const [tecnica, setTecnica] = useState<TecnicaPublica>(indicada);
   const [cor, setCor] = useState<CorGravacao>({ tipo: "original" });
   const [corOutra, setCorOutra] = useState("#8B1A1A");
   const [verniz, setVerniz] = useState(false);
@@ -91,15 +92,9 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     if (!open) return;
     setEtapa(1);
     setFoto(fotoInicial || fotos[0] || "");
-    setMaterial(materialDetectado);
-    setTecnica(TECNICAS_POR_MATERIAL[materialDetectado][0]);
+    setTecnica(indicada);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-
-  const trocarMaterial = (m: Material) => {
-    setMaterial(m);
-    if (!TECNICAS_POR_MATERIAL[m].includes(tecnica)) setTecnica(TECNICAS_POR_MATERIAL[m][0]);
-  };
 
   /** Posição inicial: centro do produto, largura ~75% dele. */
   const posicaoPadrao = (): Posicao => {
@@ -165,7 +160,11 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     const maxH = Math.max(200, area.clientHeight - 16);
     const escala = Math.min(maxW / cena.width, maxH / cena.height);
     canvas.setDimensions({ width: Math.round(cena.width * escala), height: Math.round(cena.height * escala) });
-    canvas.backgroundImage = new FabricImage(cena, { scaleX: escala, scaleY: escala, selectable: false, evented: false });
+    // Fundo já reduzido (em etapas, suavização alta) pro tamanho real da tela,
+    // retina incluída: o canvas desenha 1:1 e não serrilha a arte nem o produto.
+    const dpr = window.devicePixelRatio || 1;
+    const fundo = reduzirComQualidade(cena, Math.round(cena.width * escala * dpr));
+    canvas.backgroundImage = new FabricImage(fundo, { scaleX: (cena.width * escala) / fundo.width, scaleY: (cena.width * escala) / fundo.width, selectable: false, evented: false });
     posicionarLogo();
     canvas.requestRenderAll();
   };
@@ -322,7 +321,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
         const k = cena.width / canvas.getWidth();
         fundoClaro = luminanciaRegiao(cena, r.left * k, r.top * k, r.width * k, r.height * k) > 150;
       }
-      const a = aplicarAcabamento(reduzida, { tecnica, material, cor, fundoClaro, verniz });
+      const a = aplicarAcabamento(reduzida, { tecnica, material, cor, fundoClaro, verniz: verniz && material !== "tecido" });
       obj.setElement(a.imagem);
       obj.set({ opacity: a.opacidade, globalCompositeOperation: a.mescla });
     }
@@ -334,8 +333,8 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     const canvas = fabricRef.current;
     if (!canvas || !logoObjRef.current) return;
     const p = posicaoRef.current ?? posicaoPadrao();
-    // Resolução da tela (retina incluída) com folga de 25%.
-    const alvo = (p.wPct / 100) * canvas.getWidth() * (window.devicePixelRatio || 1) * 1.25;
+    // Exatamente a resolução da tela (retina incluída): desenha 1:1, sem reamostrar.
+    const alvo = (p.wPct / 100) * canvas.getWidth() * (window.devicePixelRatio || 1);
     renderizarLogo(alvo);
     canvas.requestRenderAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,7 +348,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     }
     await emCarga(async () => {
       try {
-        const png = await lerLogo(file);
+        const png = await lerLogo(file, 2400);
         const bm = bitmapDeImagem(await carregarImagem(png, false));
         const ops = await opcoesFundoAsync(bm);
         const novas = await Promise.all(ops.map(async (o) => ({ ...o, url: await bitmapParaUrl(o.bitmap) })));
@@ -421,13 +420,17 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     if (!canvas || !cena) return;
     try {
       canvas.discardActiveObject();
-      // Sempre na resolução da cena (1200x1404), seja qual for o tamanho da tela.
+      // Sempre na resolução cheia da cena, seja qual for o tamanho da tela.
       const mult = Math.max(1, cena.width / canvas.getWidth());
-      // Logo na resolução do arquivo final (a da tela ficaria borrada ampliada).
+      // Logo e fundo na resolução do arquivo final (os da tela ficariam borrados ampliados).
       const p = posicaoRef.current ?? posicaoPadrao();
       renderizarLogo((p.wPct / 100) * canvas.getWidth() * mult);
+      const fundoTela = canvas.backgroundImage;
+      const k = canvas.getWidth() / cena.width;
+      canvas.backgroundImage = new FabricImage(cena, { scaleX: k, scaleY: k, selectable: false, evented: false });
       canvas.renderAll();
-      const url = canvas.toDataURL({ format: "png", multiplier: mult });
+      const url = canvas.toDataURL({ format: "png", multiplier: mult, enableRetinaScaling: false });
+      canvas.backgroundImage = fundoTela;
       setVersao((v) => v + 1);
       const a = document.createElement("a");
       a.href = url;
@@ -438,7 +441,6 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     }
   };
 
-  const tecnicasDisponiveis = TECNICAS_POR_MATERIAL[material];
   const corLivre = tecnica !== "laser";
 
   return (
@@ -609,17 +611,9 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
               </>
             ) : (
               <>
-                <Secao titulo="Material do produto">
-                  <div className="flex flex-wrap gap-1.5">
-                    {MATERIAIS.map((m) => (
-                      <Chip key={m.id} ativo={material === m.id} onClick={() => trocarMaterial(m.id)}>{m.nome}</Chip>
-                    ))}
-                  </div>
-                </Secao>
-
                 <Secao titulo="Tipo de gravação">
                   <div className="space-y-2">
-                    {tecnicasDisponiveis.map((t, i) => (
+                    {TECNICAS.map((t) => (
                       <button
                         key={t}
                         type="button"
@@ -628,14 +622,14 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-sm">{TECNICAS_PUBLICAS[t].nome}</span>
-                          {i === 0 && <span className="text-[10px] font-semibold uppercase tracking-wide text-indigo-600 bg-indigo-100 rounded px-1.5 py-0.5">Indicado</span>}
+                          {t === indicada && <span className="text-[10px] font-semibold uppercase tracking-wide text-indigo-600 bg-indigo-100 rounded px-1.5 py-0.5">Indicado</span>}
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">{TECNICAS_PUBLICAS[t].descricao}</p>
                         <p className="text-[11px] text-muted-foreground/80 mt-0.5">{TECNICAS_PUBLICAS[t].detalhe}</p>
                       </button>
                     ))}
                   </div>
-                  {tecnica === "dtf_uv" && (
+                  {tecnica === "dtf" && material !== "tecido" && (
                     <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 cursor-pointer hover:bg-secondary/60">
                       <span>
                         <span className="block text-sm font-medium">Com verniz</span>
