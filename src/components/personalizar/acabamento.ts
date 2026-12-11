@@ -19,7 +19,7 @@ export interface Acabamento {
  */
 type Parada = [string, number];
 const INOX_EM_ESCURO: Parada[] = [["#AEB5BE", 0], ["#C8CDD4", 0.16], ["#E9EDF2", 0.34], ["#FFFFFF", 0.48], ["#FFFFFF", 0.9], ["#F1F3F6", 1]];
-const INOX_EM_CLARO: Parada[] = [["#8E959C", 0], ["#A9AFB5", 0.45], ["#C2C7CC", 0.55], ["#979EA5", 1]];
+const INOX_EM_CLARO: Parada[] = [["#868D95", 0], ["#9EA4AB", 0.45], ["#AEB3B9", 0.55], ["#8C939A", 1]];
 
 function laser(material: Material, fundoClaro: boolean): { cores: string[] | Parada[]; opacidade: number; mescla: GlobalCompositeOperation; queimado: boolean } {
   switch (material) {

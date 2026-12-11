@@ -187,7 +187,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, areaEl]);
 
-  // ── Cena: arte de fundo da Gift Web (marca d'água + rodapé com contatos) e a foto do produto no tamanho escolhido.
+  // ── Cena: arte de fundo da Gift Web e o produto na frente, no tamanho escolhido.
   useEffect(() => {
     if (!open || !foto) return;
     let cancelado = false;
