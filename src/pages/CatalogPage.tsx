@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/config/site";
+import { COLUNAS_PRODUTO_PUBLICO } from "@/utils/colunasProdutoPublico";
 import CartFab from "@/components/CartFab";
 import CatalogHeader from "@/components/catalog/CatalogHeader";
 import CatalogFooter from "@/components/catalog/CatalogFooter";
@@ -38,13 +39,13 @@ async function buscarMaisVendidos(): Promise<Product[]> {
   const lista = chaves.map((c) => `"${c.replace(/"/g, "")}"`).join(",");
   const { data: rows, error: e2 } = await supabase
     .from("products_cache")
-    .select("*")
+    .select(COLUNAS_PRODUTO_PUBLICO)
     .eq("ativo", true)
     .or("is_hidden.is.null,is_hidden.eq.false")
     .or("is_variante.is.null,is_variante.eq.false")
     .or(`codigo_amigavel.in.(${lista}),codigo_prefixo.in.(${lista})`);
   if (e2) throw e2;
-  const todos = (rows ?? []) as Product[];
+  const todos = (rows ?? []) as unknown as Product[];
   const usados = new Set<string>();
   const out: Product[] = [];
   for (const c of codigos) {

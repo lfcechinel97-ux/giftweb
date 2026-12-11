@@ -63,7 +63,7 @@ export default function HistoricoGeracoes({ geracoes: todas, carregando: carrega
   return (
     <aside className="hidden md:flex w-72 shrink-0 border-r border-[var(--gw-border)] bg-white flex-col min-h-0">
       <div className="px-4 py-4 border-b border-[var(--gw-hairline)]">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--gw-text)] font-['Plus_Jakarta_Sans',Inter,sans-serif]">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--gw-text)] font-['Manrope',sans-serif]">
           <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#2563EB] to-[#7C5CFF] flex items-center justify-center">
             <History className="w-4 h-4 text-white" />
           </span>

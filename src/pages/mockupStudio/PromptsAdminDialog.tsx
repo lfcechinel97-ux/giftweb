@@ -75,7 +75,7 @@ export default function PromptsAdminDialog({ onClose, tarifa, onTarifaSalva }: P
     <div className="fixed inset-0 bg-[#0B1D42]/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-[var(--gw-shadow-lg)] w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-[#0B1D42] to-[#1A3A7A] text-white">
-          <h3 className="font-bold font-['Plus_Jakarta_Sans',Inter,sans-serif]">Prompts de geração do Mockup Studio</h3>
+          <h3 className="font-bold font-['Manrope',sans-serif]">Prompts de geração do Mockup Studio</h3>
           <button onClick={onClose} className="text-white/70 hover:text-white"><X className="w-5 h-5" /></button>
         </div>
         <div className="px-5 py-4 overflow-y-auto space-y-5">

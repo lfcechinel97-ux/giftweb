@@ -1,4 +1,5 @@
 import { OrderNumber, StatusPill, MetaField, Thumb, Money, type GwStage } from "@/components/sistema/ui";
+import { nomeProduto } from "@/utils/nomeProduto";
 import { formatTelefone } from "@/lib/telefone";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -702,7 +703,7 @@ export default function Orcamentos() {
                     <div className="grid grid-cols-[104px_minmax(0,1fr)_84px_116px_140px] items-center gap-3 max-w-[790px]">
                     <Thumb size="lg" className="!h-[104px] !w-[104px] !rounded-[12px]" src={item.mockupImagem || item.imagem} alt={item.nome} />
                     <span className="flex flex-col min-w-0 gap-0.5">
-                      <span className="gw-title text-[14.5px] truncate" style={{ fontWeight: 700 }}>{item.nome}</span>
+                      <span className="gw-title text-[14.5px] truncate" style={{ fontWeight: 700 }}>{nomeProduto(item.nome)}</span>
                       {resumoPersonalizacao(item) && (
                         <span className="text-[12.5px] font-semibold truncate" style={{ color: "var(--gw-primary)" }}>
                           {resumoPersonalizacao(item)}

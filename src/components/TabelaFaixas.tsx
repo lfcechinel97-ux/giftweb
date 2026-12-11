@@ -21,7 +21,7 @@ export default function TabelaFaixas({ preco, qty, onEscolher, className = "" }:
   if (qty != null) faixas.forEach((f, i) => { if (f.qty <= qty) ativa = i; });
 
   return (
-    <div className={`nome-produto grid grid-cols-3 gap-4 ${className}`}>
+    <div className={`nome-produto grid grid-cols-3 ${className}`}>
       {faixas.map((f, i) => {
         const marcada = i === ativa;
         return (
@@ -31,7 +31,7 @@ export default function TabelaFaixas({ preco, qty, onEscolher, className = "" }:
             onClick={onEscolher ? () => onEscolher(f.qty) : undefined}
             disabled={!onEscolher}
             aria-pressed={marcada}
-            className="text-left leading-tight disabled:cursor-default group"
+            className={`text-left leading-tight disabled:cursor-default group ${i > 0 ? "border-l border-[#DCE3EE] pl-4" : ""} ${i < faixas.length - 1 ? "pr-3" : ""}`}
           >
             <span className={`block text-[13px] whitespace-nowrap transition-colors ${marcada ? "text-[#1E3A6E]" : "text-[#7A8AA8] group-hover:text-[#1E3A6E]"}`}>
               {f.qty} unid.
