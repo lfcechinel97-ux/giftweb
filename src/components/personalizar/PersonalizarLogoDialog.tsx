@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Canvas, FabricImage } from "fabric";
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Pipette, Undo2, Download, ImageUp, Loader2, RotateCcw, RotateCw, ShoppingCart, Sparkles, Trash2, Wand2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Pipette, Undo2, Download, ImageUp, Loader2, Minus, Plus, RotateCw, ShoppingCart, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { bitmapDeImagem, recortarVazio, type Bitmap, type OpcaoFundo } from "./fundoLogo";
 import { apagarNoPontoAsync, opcoesFundoAsync } from "./fundoCliente";
 import { TECNICAS, TECNICAS_PUBLICAS, detectarMaterial, tecnicaIndicada, type Material, type TecnicaPublica } from "./materiais";
 import { aplicarAcabamento, carregarImagem, lerLogo, luminanciaRegiao, reduzirComQualidade, type CorGravacao } from "./acabamento";
-import { BASE_PRODUTO, carregarFundo, montarCena } from "./cena";
+import { carregarFundo, montarCena } from "./cena";
+import { protecaoContainer, usePrintBloqueado } from "./protecaoPrint";
+import { formatarBRL } from "@/utils/price";
 
 interface Props {
   open: boolean;
@@ -16,7 +18,16 @@ interface Props {
   fotos: string[];
   /** Foto aberta na página (já na cor escolhida). */
   fotoInicial?: string;
-  onAdicionarOrcamento?: () => void;
+  /** Site: no fim, em vez de baixar, "Concluir e adicionar ao carrinho"
+   *  (pergunta a quantidade e entrega a imagem pronta). Sem isto o popup
+   *  baixa a imagem (uso interno, /mockup2). */
+  concluir?: {
+    qtdInicial: number;
+    qtdMinima: number;
+    passo: number;
+    unitario: (qtd: number) => number | null;
+    onConcluir: (imagem: Blob, qtd: number) => Promise<void>;
+  };
   /** Chamado depois de baixar o mockup (o /mockup2 registra o uso). */
   onBaixou?: () => void;
 }
@@ -41,12 +52,25 @@ function bitmapParaUrl(bm: Bitmap): Promise<string> {
   return new Promise((ok, falha) => c.toBlob((b) => (b ? ok(URL.createObjectURL(b)) : falha(new Error("PNG"))), "image/png"));
 }
 
-/** Foto do produto; sem CORS no servidor da foto, carrega assim mesmo (só não dá pra ler os pixels). */
-const lerFotoProduto = (url: string) => carregarImagem(url).catch(() => carregarImagem(url, false));
+/** Foto do produto. Sem CORS no servidor da foto tenta pelo proxy do site
+ *  (com CORS); em último caso carrega assim mesmo (aí não dá pra exportar). */
+const BASE_SUPABASE = import.meta.env.VITE_SUPABASE_URL as string;
+const lerFotoProduto = (url: string) =>
+  carregarImagem(url)
+    .catch(() => carregarImagem(`${BASE_SUPABASE}/functions/v1/catalogo-imagem?url=${encodeURIComponent(url)}`))
+    .catch(() => carregarImagem(url, false));
 
 const normalizarAngulo = (a: number) => ((Math.round(a) % 360) + 360) % 360;
 
-export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fotos, fotoInicial, onAdicionarOrcamento, onBaixou }: Props) {
+export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fotos, fotoInicial, concluir, onBaixou }: Props) {
+  const modoSite = !!concluir;
+  const printBloqueado = usePrintBloqueado();
+  const ocultarAmostra = modoSite && printBloqueado;
+  // Popup de quantidade do "Concluir e adicionar ao carrinho".
+  const [pedirQtd, setPedirQtd] = useState(false);
+  const [qtd, setQtd] = useState(concluir?.qtdInicial ?? 20);
+  const [qtdTexto, setQtdTexto] = useState(String(concluir?.qtdInicial ?? 20));
+  const [enviando, setEnviando] = useState(false);
   const [etapa, setEtapa] = useState<1 | 2>(1);
   // Recortes possíveis da logo (sem fundo, sem placa, como enviada...) e
   // os cliques de "apagar" que o cliente fez por cima do escolhido.
@@ -63,10 +87,6 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   const [verniz, setVerniz] = useState(false);
   const [selecionada, setSelecionada] = useState(false);
   const [angulo, setAngulo] = useState(0);
-  // Largura da logo em % da cena (espelha o controle deslizante) e tamanho do produto (1 = padrão).
-  const [larguraLogo, setLarguraLogo] = useState(20);
-  const [tamanhoProduto, setTamanhoProduto] = useState(1);
-  const tamanhoProdutoRef = useRef(1);
   // Quantas tarefas pesadas estão rodando -- mostra o "carregando" discreto.
   const [ocupado, setOcupado] = useState(0);
   const emCarga = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
@@ -95,6 +115,9 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     setEtapa(1);
     setFoto(fotoInicial || fotos[0] || "");
     setTecnica(indicada);
+    setPedirQtd(false);
+    setQtd(concluir?.qtdInicial ?? 20);
+    setQtdTexto(String(concluir?.qtdInicial ?? 20));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -125,7 +148,6 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
         wPct: (obj.getScaledWidth() / canvas.getWidth()) * 100,
         angulo: obj.angle || 0,
       };
-      setLarguraLogo(Math.round(posicaoRef.current.wPct * 10) / 10);
     };
     canvas.on("object:scaling", (e) => {
       const t = e.transform?.target;
@@ -200,7 +222,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
       }
       const fundo = await carregarFundo();
       if (cancelado) return;
-      const { cena, produto: caixa } = montarCena(img, fundo, tamanhoProduto);
+      const { cena, produto: caixa } = montarCena(img, fundo, 1);
       cenaRef.current = cena;
       produtoRef.current = caixa;
       ajustarCanvas();
@@ -208,43 +230,14 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     aplicar().catch(() => { if (!cancelado) toast.error("Não foi possível abrir a foto do produto."); });
     return () => { cancelado = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, foto, tamanhoProduto]);
-
-  /** Produto maior/menor: cresce a partir do centro da área do produto e a logo acompanha. */
-  const mudarTamanhoProduto = (novo: number) => {
-    const razao = novo / tamanhoProdutoRef.current;
-    tamanhoProdutoRef.current = novo;
-    const p = posicaoRef.current;
-    if (p) {
-      posicaoRef.current = {
-        ...p,
-        xPct: BASE_PRODUTO.xPct + (p.xPct - BASE_PRODUTO.xPct) * razao,
-        yPct: BASE_PRODUTO.yPct + (p.yPct - BASE_PRODUTO.yPct) * razao,
-        wPct: p.wPct * razao,
-      };
-      setLarguraLogo(Math.round(posicaoRef.current.wPct * 10) / 10);
-    }
-    setTamanhoProduto(novo);
-  };
-
-  /** Tamanho da logo pelo controle deslizante (ao soltar, refaz na resolução nova). */
-  const mudarLarguraLogo = (wPct: number) => {
-    const canvas = fabricRef.current;
-    posicaoRef.current = { ...(posicaoRef.current ?? posicaoPadrao()), wPct };
-    setLarguraLogo(wPct);
-    posicionarLogo();
-    canvas?.requestRenderAll();
-  };
+  }, [open, foto]);
 
   /** Recoloca a logo na tela a partir da posição em % (após trocar foto/tamanho/arte). */
   const posicionarLogo = () => {
     const canvas = fabricRef.current;
     const obj = logoObjRef.current;
     if (!canvas || !obj) return;
-    if (!posicaoRef.current) {
-      posicaoRef.current = posicaoPadrao();
-      setLarguraLogo(Math.round(posicaoRef.current.wPct * 10) / 10);
-    }
+    if (!posicaoRef.current) posicaoRef.current = posicaoPadrao();
     const p = posicaoRef.current;
     const s = ((p.wPct / 100) * canvas.getWidth()) / (obj.width || 1);
     obj.set({ left: (p.xPct / 100) * canvas.getWidth(), top: (p.yPct / 100) * canvas.getHeight(), scaleX: s, scaleY: s, angle: p.angulo });
@@ -291,7 +284,8 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
           touchCornerSize: 34,
           objectCaching: false,
         });
-        obj.setControlsVisibility({ mt: false, mb: false, ml: false, mr: false });
+        // Tamanho pelos cantos; giro só pelo botão "Girar" (horizontal/vertical).
+        obj.setControlsVisibility({ mt: false, mb: false, ml: false, mr: false, mtr: false });
         logoObjRef.current = obj;
         canvas.add(obj);
         canvas.setActiveObject(obj);
@@ -388,15 +382,12 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     setEdicoes([]);
   };
 
-  /** ±90 encaixa no próximo múltiplo de 90 (0/90/180/270); ±1 é ajuste fino. */
-  const girar = (delta: number) => {
+  /** Alterna a logo entre horizontal (0°) e vertical (90°). */
+  const girar = () => {
     const canvas = fabricRef.current;
     const obj = logoObjRef.current;
     if (!canvas || !obj) return;
-    const atual = normalizarAngulo(obj.angle || 0);
-    const novo = Math.abs(delta) === 90
-      ? normalizarAngulo(delta > 0 ? Math.floor(atual / 90) * 90 + 90 : Math.ceil(atual / 90) * 90 - 90)
-      : normalizarAngulo(atual + delta);
+    const novo = normalizarAngulo(obj.angle || 0) === 90 ? 0 : 90;
     obj.rotate(novo);
     obj.setCoords();
     if (posicaoRef.current) posicaoRef.current = { ...posicaoRef.current, angulo: novo };
@@ -416,24 +407,49 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
     setEtapa(1);
   };
 
-  const baixar = () => {
+  /** Imagem final da cena (logo e fundo na resolução do arquivo, não da tela).
+   *  larguraMax limita o tamanho (a do site vai pro carrinho e pro WhatsApp). */
+  const exportar = (formato: "png" | "jpeg", larguraMax?: number): string => {
     const canvas = fabricRef.current;
     const cena = cenaRef.current;
-    if (!canvas || !cena) return;
+    if (!canvas || !cena) throw new Error("Cena não montada");
+    canvas.discardActiveObject();
+    const larguraFinal = Math.min(cena.width, larguraMax ?? cena.width);
+    const mult = Math.max(0.1, larguraFinal / canvas.getWidth());
+    const p = posicaoRef.current ?? posicaoPadrao();
+    renderizarLogo((p.wPct / 100) * canvas.getWidth() * mult);
+    const fundoTela = canvas.backgroundImage;
+    const k = canvas.getWidth() / cena.width;
+    canvas.backgroundImage = new FabricImage(cena, { scaleX: k, scaleY: k, selectable: false, evented: false });
+    canvas.renderAll();
     try {
-      canvas.discardActiveObject();
-      // Sempre na resolução cheia da cena, seja qual for o tamanho da tela.
-      const mult = Math.max(1, cena.width / canvas.getWidth());
-      // Logo e fundo na resolução do arquivo final (os da tela ficariam borrados ampliados).
-      const p = posicaoRef.current ?? posicaoPadrao();
-      renderizarLogo((p.wPct / 100) * canvas.getWidth() * mult);
-      const fundoTela = canvas.backgroundImage;
-      const k = canvas.getWidth() / cena.width;
-      canvas.backgroundImage = new FabricImage(cena, { scaleX: k, scaleY: k, selectable: false, evented: false });
-      canvas.renderAll();
-      const url = canvas.toDataURL({ format: "png", multiplier: mult, enableRetinaScaling: false });
+      return canvas.toDataURL({ format: formato, quality: 0.86, multiplier: mult, enableRetinaScaling: false });
+    } finally {
       canvas.backgroundImage = fundoTela;
       setVersao((v) => v + 1);
+    }
+  };
+
+  const confirmarConclusao = async () => {
+    if (!concluir) return;
+    const n = Math.max(concluir.qtdMinima, Math.round(qtd) || concluir.qtdMinima);
+    setEnviando(true);
+    try {
+      const url = exportar("jpeg", 1200);
+      const blob = await (await fetch(url)).blob();
+      await concluir.onConcluir(blob, n);
+      setPedirQtd(false);
+      onOpenChange(false);
+    } catch {
+      toast.error("Não foi possível concluir a amostra agora. Tente de novo ou fale com nosso time.");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const baixar = () => {
+    try {
+      const url = exportar("png");
       const a = document.createElement("a");
       a.href = url;
       a.download = `simulacao-${produto.nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").slice(0, 50)}.png`;
@@ -455,7 +471,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
             <Sparkles className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <DialogTitle className="text-base font-semibold leading-tight">Simule com sua logo</DialogTitle>
+            <DialogTitle className="text-base font-semibold leading-tight">{modoSite ? "Amostra virtual" : "Simule com sua logo"}</DialogTitle>
             <DialogDescription className="text-xs truncate">{produto.nome}</DialogDescription>
           </div>
           <div className="hidden sm:flex items-center gap-2 text-sm">
@@ -471,15 +487,28 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
         {/* Corpo */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row">
           <div ref={montarArea} className="relative flex-[3] md:flex-1 min-h-0 overflow-hidden bg-slate-50 p-2 sm:p-3 flex items-center justify-center">
-            <div className="relative bg-white rounded-2xl border border-border overflow-hidden">
-              <canvas ref={montarCanvas} />
-              {selecionada && logoAtual && (
+            <div
+              className="relative bg-white rounded-2xl border border-border overflow-hidden"
+              {...(modoSite ? protecaoContainer : {})}
+            >
+              <div className={`transition-[filter] duration-100 ${ocultarAmostra ? "blur-2xl" : ""}`}>
+                <canvas ref={montarCanvas} />
+              </div>
+              {ocultarAmostra && (
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 p-6 text-center">
+                  <p className="text-sm font-medium text-slate-700 max-w-[260px]">Conclua a amostra e adicione ao carrinho para receber a imagem com o seu orçamento.</p>
+                </div>
+              )}
+              {selecionada && logoAtual && !ocultarAmostra && (
                 <div className="absolute top-2 left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-full bg-white/95 border border-border shadow-sm px-1 py-0.5">
-                  <BotaoBarra onClick={() => girar(-90)} titulo="Girar 90° para a esquerda"><RotateCcw className="w-4 h-4" /></BotaoBarra>
-                  <BotaoBarra onClick={() => girar(-1)} titulo="Girar 1° para a esquerda"><ChevronLeft className="w-4 h-4" /></BotaoBarra>
-                  <span className={`min-w-[2.75rem] text-center text-xs font-semibold tabular-nums ${angulo % 90 === 0 ? "text-indigo-600" : "text-foreground"}`}>{angulo}°</span>
-                  <BotaoBarra onClick={() => girar(1)} titulo="Girar 1° para a direita"><ChevronRight className="w-4 h-4" /></BotaoBarra>
-                  <BotaoBarra onClick={() => girar(90)} titulo="Girar 90° para a direita"><RotateCw className="w-4 h-4" /></BotaoBarra>
+                  <button
+                    type="button"
+                    onClick={girar}
+                    className="h-8 sm:h-7 rounded-full px-3 flex items-center gap-1.5 text-xs font-semibold hover:bg-secondary active:bg-secondary"
+                    title={angulo === 90 ? "Deixar na horizontal" : "Deixar na vertical"}
+                  >
+                    <RotateCw className="w-4 h-4" /> Girar
+                  </button>
                   <span className="w-px h-4 bg-border mx-0.5" />
                   <BotaoBarra onClick={removerLogo} titulo="Remover logo"><Trash2 className="w-4 h-4" /></BotaoBarra>
                 </div>
@@ -562,31 +591,6 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                         </button>
                       ))}
                     </div>
-                  </Secao>
-                )}
-
-                {logoAtual && (
-                  <Secao titulo="Tamanho">
-                    <Deslizante
-                      rotulo="Logo"
-                      valor={larguraLogo}
-                      min={3}
-                      max={90}
-                      passo={0.5}
-                      formatar={(v) => `${Math.round(v)}%`}
-                      onMudar={mudarLarguraLogo}
-                      onSoltar={() => setVersao((v) => v + 1)}
-                    />
-                    <Deslizante
-                      rotulo="Produto"
-                      valor={tamanhoProduto}
-                      min={0.6}
-                      max={1.5}
-                      passo={0.02}
-                      formatar={(v) => `${Math.round(v * 100)}%`}
-                      onMudar={mudarTamanhoProduto}
-                      onSoltar={() => setVersao((v) => v + 1)}
-                    />
                   </Secao>
                 )}
 
@@ -680,7 +684,7 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 md:px-6 py-3 border-t border-border">
           <p className={`text-xs text-muted-foreground flex-1 ${etapa === 1 ? "hidden sm:block" : "text-[11px] sm:text-xs"}`}>
             {etapa === 1
-              ? "Arraste a logo sobre a foto; ajuste o tamanho pelos cantos ou pelos controles ao lado."
+              ? "Arraste a logo sobre a foto e ajuste o tamanho puxando os cantos."
               : <><span className="sm:hidden">Imagem ilustrativa: a gravação real pode variar.</span><span className="hidden sm:inline">Imagem ilustrativa. A personalização pode variar em relação à simulação. Consulte nosso time para confirmar a área de gravação e as condições.</span></>}
           </p>
           <div className="flex gap-2 justify-end">
@@ -701,22 +705,72 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                 <button type="button" onClick={() => setEtapa(1)} aria-label="Voltar" className="rounded-xl border border-border px-3 py-2.5 text-sm font-medium flex items-center gap-1.5 hover:bg-secondary">
                   <ArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">Voltar</span>
                 </button>
-                <button type="button" onClick={baixar} aria-label="Baixar imagem" className="rounded-xl border border-border px-3 py-2.5 text-sm font-medium flex items-center gap-1.5 hover:bg-secondary">
-                  <Download className="w-4 h-4" /> <span className="hidden sm:inline">Baixar</span>
-                </button>
-                {onAdicionarOrcamento && (
+                {modoSite ? (
                   <button
                     type="button"
-                    onClick={() => { onAdicionarOrcamento(); onOpenChange(false); }}
-                    className="rounded-xl bg-green-cta text-white px-4 py-2.5 text-sm font-semibold flex items-center gap-2 hover:opacity-90"
+                    disabled={ocupado > 0}
+                    onClick={() => setPedirQtd(true)}
+                    className="rounded-xl bg-green-cta text-white px-4 py-2.5 text-sm font-semibold flex items-center gap-2 hover:opacity-90 disabled:opacity-50"
                   >
-                    <ShoppingCart className="w-4 h-4" /> <span className="sm:hidden">Orçamento</span><span className="hidden sm:inline">Adicionar ao orçamento</span>
+                    <ShoppingCart className="w-4 h-4" /> Concluir e adicionar ao carrinho
+                  </button>
+                ) : (
+                  <button type="button" onClick={baixar} aria-label="Baixar imagem" className="rounded-xl border border-border px-3 py-2.5 text-sm font-medium flex items-center gap-1.5 hover:bg-secondary">
+                    <Download className="w-4 h-4" /> <span className="hidden sm:inline">Baixar</span>
                   </button>
                 )}
               </>
             )}
           </div>
         </div>
+
+        {/* Quantas unidades? (Concluir e adicionar ao carrinho) */}
+        {concluir && pedirQtd && (() => {
+          const u = concluir.unitario(Math.max(concluir.qtdMinima, qtd));
+          const mudar = (n: number) => { const v = Math.max(concluir.qtdMinima, n); setQtd(v); setQtdTexto(String(v)); };
+          return (
+            <div className="absolute inset-0 z-30 bg-slate-900/40 flex items-end sm:items-center justify-center p-3" onClick={() => !enviando && setPedirQtd(false)}>
+              <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+                <h3 className="text-base font-semibold">Quantas unidades?</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">Pedido mínimo de {concluir.qtdMinima} unidades.</p>
+                <div className="mt-4 flex items-center gap-3">
+                  <button type="button" aria-label="Diminuir" onClick={() => mudar(qtd - concluir.passo)} className="w-10 h-10 rounded-xl border border-border flex items-center justify-center hover:bg-secondary">
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={concluir.qtdMinima}
+                    value={qtdTexto}
+                    autoFocus
+                    onChange={(e) => { setQtdTexto(e.target.value); const n = parseInt(e.target.value); if (n >= 1) setQtd(n); }}
+                    onBlur={() => mudar(qtd)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { mudar(qtd); void confirmarConclusao(); } }}
+                    className="flex-1 min-w-0 text-center py-2 rounded-xl border border-border text-lg font-semibold focus:outline-none focus:border-indigo-500"
+                  />
+                  <button type="button" aria-label="Aumentar" onClick={() => mudar(qtd + concluir.passo)} className="w-10 h-10 rounded-xl border border-border flex items-center justify-center hover:bg-secondary">
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+                {u !== null && (
+                  <div className="mt-3 flex items-baseline justify-between text-sm">
+                    <span className="text-muted-foreground">{formatarBRL(u)} /unid.</span>
+                    <span className="font-semibold">Total {formatarBRL(u * Math.max(concluir.qtdMinima, qtd))}</span>
+                  </div>
+                )}
+                <div className="mt-5 flex gap-2">
+                  <button type="button" disabled={enviando} onClick={() => setPedirQtd(false)} className="flex-1 rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-secondary disabled:opacity-50">
+                    Voltar
+                  </button>
+                  <button type="button" disabled={enviando} onClick={() => void confirmarConclusao()} className="flex-[2] rounded-xl bg-green-cta text-white px-4 py-2.5 text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-60">
+                    {enviando ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
+                    {enviando ? "Salvando..." : "Adicionar ao carrinho"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </DialogContent>
     </Dialog>
   );
@@ -747,30 +801,6 @@ function BotaoBarra({ onClick, titulo, children }: { onClick: () => void; titulo
     <button type="button" onClick={onClick} title={titulo} aria-label={titulo} className="w-8 h-8 sm:w-7 sm:h-7 rounded-full flex items-center justify-center hover:bg-secondary active:bg-secondary">
       {children}
     </button>
-  );
-}
-
-function Deslizante({ rotulo, valor, min, max, passo, formatar, onMudar, onSoltar }: {
-  rotulo: string; valor: number; min: number; max: number; passo: number;
-  formatar: (v: number) => string; onMudar: (v: number) => void; onSoltar: () => void;
-}) {
-  return (
-    <label className="flex items-center gap-3 py-1.5">
-      <span className="w-16 text-xs font-medium text-foreground shrink-0">{rotulo}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={passo}
-        value={valor}
-        onChange={(e) => onMudar(Number(e.target.value))}
-        onPointerUp={onSoltar}
-        onKeyUp={onSoltar}
-        onTouchEnd={onSoltar}
-        className="flex-1 h-8 accent-indigo-600 cursor-pointer"
-      />
-      <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{formatar(valor)}</span>
-    </label>
   );
 }
 

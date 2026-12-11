@@ -5,6 +5,11 @@ import { useQuotation, unitarioDoItem, type QuotationItem } from "@/contexts/Quo
 import { formatarBRL } from "@/utils/price";
 import { WHATSAPP_NUMBER, WHATSAPP_REDIRECT_URL } from "@/config/site";
 import { nomeProduto } from "@/utils/nomeProduto";
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { enviarImagemPublica, montarResumoPedido } from "@/components/personalizar/amostraVirtual";
+import { protecaoContainer, usePrintBloqueado } from "@/components/personalizar/protecaoPrint";
 
 /** Pedido mínimo do site e passo do +/- (o mesmo da página do produto). */
 const QTD_MINIMA = 20;
@@ -24,7 +29,7 @@ const subtotalDoItem = (i: QuotationItem) => {
   return u === null ? null : u * i.quantity;
 };
 
-function montarLinkWhatsApp(items: QuotationItem[]): string {
+function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string): string {
   const totalUn = items.reduce((s, i) => s + i.quantity, 0);
   const totalValor = items.reduce((s, i) => s + (subtotalDoItem(i) ?? 0), 0);
   const semPreco = items.filter((i) => subtotalDoItem(i) === null).length;
@@ -47,8 +52,10 @@ function montarLinkWhatsApp(items: QuotationItem[]): string {
     const lista = escondidos
       ? [...linhas, `- ... e mais ${escondidos} ${escondidos === 1 ? "item" : "itens"}`]
       : linhas;
+    // O link da imagem vem primeiro: o WhatsApp mostra a prévia do 1º link.
+    const imagem = linkImagem ? `Imagem do pedido com a minha logo:\n${linkImagem}\n\n` : "";
     return (
-      `Olá! Vim pelo site e gostaria de um orçamento destes brindes:\n\n${lista.join("\n")}\n\n${resumo}\n` +
+      `${imagem}Olá! Vim pelo site e gostaria de um orçamento destes brindes:\n\n${lista.join("\n")}\n\n${resumo}\n` +
       `Valores do site por faixa de quantidade, a confirmar com o consultor.`
     );
   };
@@ -75,8 +82,33 @@ const QuotationDrawer = () => {
   const totalValor = items.reduce((s, i) => s + (subtotalDoItem(i) ?? 0), 0);
   const semPreco = items.filter((i) => subtotalDoItem(i) === null).length;
 
-  const handleSendWhatsApp = () => {
-    window.open(montarLinkWhatsApp(items), "_blank", "noopener,noreferrer");
+  const printBloqueado = usePrintBloqueado();
+  const [gerandoImagem, setGerandoImagem] = useState(false);
+
+  const handleSendWhatsApp = async () => {
+    // Sem amostra virtual: só o texto, como sempre.
+    if (!items.some((i) => i.personalizada)) {
+      window.open(montarLinkWhatsApp(items), "_blank", "noopener,noreferrer");
+      return;
+    }
+    // Com amostra: monta uma imagem com todos os itens (foto, quantidade e
+    // valores), sobe e manda o link junto do texto. A aba abre já no clique
+    // (senão o navegador bloqueia o popup depois da espera).
+    const aba = window.open("", "_blank");
+    if (aba) aba.opener = null;
+    setGerandoImagem(true);
+    let link: string;
+    try {
+      const blob = await montarResumoPedido(items, unitarioDoItem);
+      link = montarLinkWhatsApp(items, await enviarImagemPublica(blob, "pedido"));
+    } catch {
+      toast.error("Não foi possível anexar a imagem; enviando só o texto do pedido.");
+      link = montarLinkWhatsApp(items);
+    } finally {
+      setGerandoImagem(false);
+    }
+    if (aba && !aba.closed) aba.location.href = link;
+    else window.location.href = link;
   };
 
   return (
@@ -111,10 +143,24 @@ const QuotationDrawer = () => {
                 const unitPrice = unitarioDoItem(item);
                 return (
                   <div key={item.id} className="flex gap-3 p-3 rounded-xl bg-card border border-border">
-                    <img src={item.image} alt={item.name} className="w-16 h-16 rounded-lg object-cover shrink-0" />
+                    {item.personalizada ? (
+                      <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 bg-white border border-border" {...protecaoContainer}>
+                        <img
+                          src={item.image}
+                          alt={item.name}
+                          draggable={false}
+                          className={`w-full h-full object-contain pointer-events-none transition-[filter] duration-100 ${printBloqueado ? "blur-md" : ""}`}
+                        />
+                      </div>
+                    ) : (
+                      <img src={item.image} alt={item.name} className="w-16 h-16 rounded-lg object-cover shrink-0" />
+                    )}
                     <div className="flex-1 min-w-0">
                       <p className="nome-produto text-sm text-foreground line-clamp-2">{nomeProduto(item.name)}</p>
-                      <p className="text-xs text-muted-foreground">{item.codigo_amigavel}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.codigo_amigavel}
+                        {item.personalizada && <span className="ml-1.5 text-indigo-600">· com a sua logo</span>}
+                      </p>
                       <div className="flex items-center gap-2 mt-2">
                         <button
                           type="button"
@@ -179,9 +225,9 @@ const QuotationDrawer = () => {
                   + {semPreco} {semPreco === 1 ? "item" : "itens"} sob consulta
                 </p>
               )}
-              <Button type="button" onClick={handleSendWhatsApp} className="w-full bg-green-cta hover:bg-green-cta/90 text-primary-foreground font-bold gap-2">
-                <Send className="w-4 h-4" />
-                Finalizar no WhatsApp
+              <Button type="button" disabled={gerandoImagem} onClick={() => void handleSendWhatsApp()} className="w-full bg-green-cta hover:bg-green-cta/90 text-primary-foreground font-bold gap-2">
+                {gerandoImagem ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                {gerandoImagem ? "Preparando a imagem..." : "Finalizar no WhatsApp"}
               </Button>
               <p className="text-[11px] text-muted-foreground text-center leading-snug">
                 Valores do site por faixa de quantidade.<br />Frete e prazo confirmados com o consultor.
