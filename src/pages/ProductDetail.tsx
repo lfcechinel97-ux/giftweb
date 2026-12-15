@@ -62,6 +62,8 @@ function varianteInicial(
   return vars.find((v) => v.cor === corCapa && v.slug && v.slug !== data.slug) ?? propria;
 }
 const QTD_MINIMA = 20;
+/** Quantidade que já vem marcada ao abrir o produto. */
+const QTD_INICIAL = 50;
 
 const ProductDetail = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -73,10 +75,10 @@ const ProductDetail = () => {
   const [selectedVariant, setSelectedVariant] = useState<VariantInfo | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [qty, setQty] = useState(QTD_MINIMA);
+  const [qty, setQty] = useState(QTD_INICIAL);
   // Texto do campo separado do número: deixa apagar e digitar "150" sem o
   // campo pular para 20 no meio da digitação.
-  const [qtyInput, setQtyInput] = useState(String(QTD_MINIMA));
+  const [qtyInput, setQtyInput] = useState(String(QTD_INICIAL));
   const [justAdded, setJustAdded] = useState(false);
   const { addItem, removeItem, items: itensCarrinho, setIsOpen } = useQuotation();
   const printBloqueado = usePrintBloqueado();
@@ -648,8 +650,8 @@ const ProductDetail = () => {
                 {/* Price */}
                 {temPreco(product) && (() => {
                   return (
-                    <div>
-                      <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
+                    <div className="mt-3">
+                      <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} centralizar />
                     </div>
                   );
                 })()}
