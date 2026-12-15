@@ -28,6 +28,7 @@ import { blobParaDataUrl, enviarImagemPublica } from "@/components/personalizar/
 import { protecaoContainer, usePrintBloqueado } from "@/components/personalizar/protecaoPrint";
 import { ROTULO_CATEGORIA, ultimaCategoria } from "@/data/categoriasSite";
 import { useEnquadramento } from "@/hooks/useEnquadramento";
+import BannerAmostraVirtual from "@/components/personalizar/BannerAmostraVirtual";
 
 /** "PRETO" -> "Preto", no mesmo jeito do nome do produto. */
 const corLegivel = (cor: string | null | undefined) => nomeProduto(cor ?? "");
@@ -598,18 +599,9 @@ const ProductDetail = () => {
                     type="button"
                     onClick={() => setPersonalizarAberto(true)}
                     aria-label="Crie sua Amostra Virtual: veja sua logo no produto"
-                    className="group block w-full rounded-2xl overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-cta"
+                    className="group block w-full rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-cta"
                   >
-                    <img
-                      src="/banners/amostra-virtual.webp"
-                      srcSet="/banners/amostra-virtual-1000.webp 1000w, /banners/amostra-virtual.webp 1970w"
-                      sizes="(min-width: 1024px) 560px, 100vw"
-                      width={1970}
-                      height={582}
-                      alt="Veja sua logo no produto: envie sua logo e veja como ficará seu brinde personalizado. Experimente grátis"
-                      className="w-full h-auto transition-transform duration-200 group-hover:scale-[1.01]"
-                      draggable={false}
-                    />
+                    <BannerAmostraVirtual />
                   </button>
                 ))}
 
