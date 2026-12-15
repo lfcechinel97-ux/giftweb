@@ -1,6 +1,6 @@
 /**
  * Banner "Veja sua logo no produto" da página do produto (abre a amostra
- * virtual). Em HTML/CSS em vez de imagem para o texto não perder nitidez;
+ * virtual). Retângulo baixo, com a foto dos produtos saindo por cima. Em HTML/CSS em vez de imagem para o texto não perder nitidez;
  * só os produtos são imagem (fundo transparente), no terço direito.
  * Tudo escala com a largura do banner (unidades cqw, ver .amv-* no index.css),
  * então ele mantém a mesma proporção no celular e no computador.
@@ -8,6 +8,7 @@
 const BannerAmostraVirtual = () => (
   <span className="amv">
     <span className="amv-banner">
+      <span className="amv-fundo" aria-hidden="true" />
       <span className="amv-copy">
         <span className="amv-linha">
           <svg className="amv-icone" viewBox="0 0 80 80" fill="none" aria-hidden="true">

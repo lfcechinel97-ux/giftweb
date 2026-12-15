@@ -62,6 +62,8 @@ function varianteInicial(
   return vars.find((v) => v.cor === corCapa && v.slug && v.slug !== data.slug) ?? propria;
 }
 const QTD_MINIMA = 20;
+/** Quantidade que já vem marcada ao abrir o produto. */
+const QTD_INICIAL = 50;
 
 const ProductDetail = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -73,10 +75,10 @@ const ProductDetail = () => {
   const [selectedVariant, setSelectedVariant] = useState<VariantInfo | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [qty, setQty] = useState(QTD_MINIMA);
+  const [qty, setQty] = useState(QTD_INICIAL);
   // Texto do campo separado do número: deixa apagar e digitar "150" sem o
   // campo pular para 20 no meio da digitação.
-  const [qtyInput, setQtyInput] = useState(String(QTD_MINIMA));
+  const [qtyInput, setQtyInput] = useState(String(QTD_INICIAL));
   const [justAdded, setJustAdded] = useState(false);
   const { addItem, removeItem, items: itensCarrinho, setIsOpen } = useQuotation();
   const printBloqueado = usePrintBloqueado();
@@ -191,6 +193,9 @@ const ProductDetail = () => {
     setDisplayedMain(mainImage);
     setActiveImg(0);
   }, [mainImage]);
+
+  // Ponto do mouse sobre a foto principal (em %), para o zoom automático.
+  const [zoomHover, setZoomHover] = useState<{ x: number; y: number } | null>(null);
 
   const handleThumbClick = (src: string, idx: number) => {
     if (src === displayedMain || isTransitioning) return;
@@ -444,6 +449,13 @@ const ProductDetail = () => {
                   className="relative w-full rounded-2xl border border-border bg-white overflow-hidden flex items-center justify-center cursor-zoom-in"
                   style={{ aspectRatio: '1/1' }}
                   onClick={() => { setLbActive(activeImg); setLightbox(true); }}
+                  // Zoom ao passar o mouse (só mouse; no toque continua o clique/lightbox)
+                  onPointerMove={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setZoomHover({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+                  }}
+                  onPointerLeave={() => setZoomHover(null)}
                 >
                   {displayedMain && (
                     <img
@@ -453,8 +465,9 @@ const ProductDetail = () => {
                       style={{
                         opacity: isTransitioning ? 0 : 1,
                         // produto ampliado até ~90% do quadrado (sem cortar); sem medida, margem como antes
-                        transform: enquadramento?.transform ?? 'scale(0.9)',
-                        transition: 'opacity 0.15s ease, transform 0.25s ease',
+                        transform: zoomHover ? 'scale(2.2)' : (enquadramento?.transform ?? 'scale(0.9)'),
+                        transformOrigin: zoomHover ? `${zoomHover.x}% ${zoomHover.y}%` : 'center',
+                        transition: zoomHover ? 'opacity 0.15s ease, transform 0.2s ease-out' : 'opacity 0.15s ease, transform 0.25s ease',
                       }}
                       onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder-product.webp"; }}
                     />
@@ -490,21 +503,15 @@ const ProductDetail = () => {
                   </div>
                 )}
 
-              </div>
-
-              {/* RIGHT: Info */}
-              <div className="flex flex-col gap-3 w-full min-w-0">
-                <h1 className="nome-produto text-2xl md:text-[28px] leading-snug text-foreground break-words">{displayNome}</h1>
-
-                {/* Variant selector — image thumbnails */}
-                {allVariants.length > 1 ? (
+                {/* Cores: galeria logo abaixo da foto principal */}
+                {allVariants.length > 1 && (
                   <TooltipProvider delayDuration={200}>
                     <div className="flex flex-col gap-2">
                       <span className="nome-produto text-[15px] text-foreground">
                         Cor: {corLegivel(selectedVariant?.cor || product.cor)}
                         <span className="ml-1.5 text-[13px] text-muted-foreground">({allVariants.length} opções)</span>
                       </span>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="grid grid-cols-5 sm:grid-cols-6 gap-2">
                         {allVariants.map((v) => {
                           const isCurrent = v.slug === activeVariantSlug;
                           const outOfStock = v.estoque === 0 || v.estoque === null;
@@ -524,7 +531,7 @@ const ProductDetail = () => {
                                       }, 150);
                                     }
                                   }}
-                                  className="relative w-14 h-14 rounded-xl shrink-0 overflow-hidden transition-all duration-150 cursor-pointer bg-white"
+                                  className="relative w-full aspect-square rounded-xl overflow-hidden transition-all duration-150 cursor-pointer bg-white"
                                   style={{
                                     border: isCurrent
                                       ? '2px solid hsl(142,71%,45%)'
@@ -564,7 +571,35 @@ const ProductDetail = () => {
                       </div>
                     </div>
                   </TooltipProvider>
-                ) : product.cor ? (
+                )}
+
+                {/* No computador fica aqui; no celular, depois do botão de adicionar */}
+                <div className="hidden md:block">
+                <div className="flex flex-col gap-3">
+                  {/* Descrição + informativos: abaixo da galeria de cores */}
+                  {product.descricao && (
+                    <div className="p-3 rounded-xl bg-white border border-border">
+                      <h3 className="font-semibold text-sm text-foreground mb-1.5">Descrição</h3>
+                      <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-line">{product.descricao}</p>
+                    </div>
+                  )}
+
+                  {/* Micro copy */}
+                  <div className="text-muted-foreground text-xs leading-relaxed">
+                    <p>✓ Atendimento exclusivo para empresas</p>
+                    <p>✓ Personalização com sua logo inclusa</p>
+                    <p>✓ Entrega para todo o Brasil</p>
+                  </div>
+                </div>
+                </div>
+              </div>
+
+              {/* RIGHT: Info */}
+              <div className="flex flex-col gap-3 w-full min-w-0">
+                <h1 className="nome-produto text-2xl md:text-[28px] leading-snug text-foreground break-words">{displayNome}</h1>
+
+                {/* Cor única: bolinha. Várias cores: galeria embaixo da foto (coluna esquerda). */}
+                {allVariants.length > 1 ? null : product.cor ? (
                   <div className="flex items-center gap-2">
                     <div className="w-5 h-5 rounded-full border border-border shrink-0" style={{ backgroundColor: getCorHex(product.cor) }} />
                     <span className="nome-produto text-foreground text-[15px]">{corLegivel(product.cor)}</span>
@@ -615,8 +650,8 @@ const ProductDetail = () => {
                 {/* Price */}
                 {temPreco(product) && (() => {
                   return (
-                    <div>
-                      <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} />
+                    <div className="mt-3">
+                      <TabelaFaixas preco={product} qty={qty} onEscolher={setQty} centralizar />
                     </div>
                   );
                 })()}
@@ -673,21 +708,24 @@ const ProductDetail = () => {
                   {justAdded ? "Adicionado ao carrinho!" : "Adicionar ao carrinho de orçamento"}
                 </button>
 
-                {/* Descrição: logo abaixo do botão de adicionar ao carrinho */}
-                {product.descricao && (
-                  <div className="mt-1 p-3 rounded-xl bg-white border border-border">
-                    <h3 className="font-semibold text-sm text-foreground mb-1.5">Descrição</h3>
-                    <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-line">{product.descricao}</p>
+                <div className="md:hidden">
+                <div className="flex flex-col gap-3">
+                  {/* Descrição + informativos: abaixo da galeria de cores */}
+                  {product.descricao && (
+                    <div className="p-3 rounded-xl bg-white border border-border">
+                      <h3 className="font-semibold text-sm text-foreground mb-1.5">Descrição</h3>
+                      <p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-line">{product.descricao}</p>
+                    </div>
+                  )}
+
+                  {/* Micro copy */}
+                  <div className="text-muted-foreground text-xs leading-relaxed">
+                    <p>✓ Atendimento exclusivo para empresas</p>
+                    <p>✓ Personalização com sua logo inclusa</p>
+                    <p>✓ Entrega para todo o Brasil</p>
                   </div>
-                )}
-
-                {/* Micro copy */}
-                <div className="text-muted-foreground text-xs leading-relaxed">
-                  <p>✓ Atendimento exclusivo para empresas</p>
-                  <p>✓ Personalização com sua logo inclusa</p>
-                  <p>✓ Entrega para todo o Brasil</p>
                 </div>
-
+                </div>
 
                 {/* Dimensions */}
                 {(product.altura || product.largura || product.profundidade || product.peso) && (
