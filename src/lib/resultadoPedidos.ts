@@ -45,6 +45,8 @@ export interface PedidoItemRow {
   precoCusto?: number;
   personalizacao?: string;
   aplicacoes?: number;
+  /** Código com a cor (ex.: 18645L-AZ1) — o mesmo que vai como SKU na compra. */
+  codigoComposto?: string;
 }
 
 export interface PedidoRow {
@@ -125,9 +127,9 @@ export async function carregarBaseResultado(opts: {
     db.from("sistema_financeiro_config").select("*").limit(1),
     lerEmLotes<{
       id: string; producao_item_id: string | null; pedido_numero: string | null;
-      produto_nome: string; quantidade: number; compra: { numero: number } | null;
+      produto_nome: string; sku: string | null; quantidade: number; compra: { numero: number } | null;
     }>(numeros, lote => db.from("sistema_compras_itens")
-      .select("id,producao_item_id,pedido_numero,produto_nome,quantidade,compra:sistema_compras(numero)").in("pedido_numero", lote)),
+      .select("id,producao_item_id,pedido_numero,produto_nome,sku,quantidade,compra:sistema_compras(numero)").in("pedido_numero", lote)),
     lerEmLotes<{ id: string; pedido_id: string; item_id: string; local_producao: string | null; terceirizada_id: string | null; tags: string[] | null; status: string | null }>(
       ids, lote => db.from("sistema_producao_itens").select("id,pedido_id,item_id,local_producao,terceirizada_id,tags,status").in("pedido_id", lote), 50),
     lerEmLotes<ItemFin>(ids, lote => db.from("sistema_item_financeiro").select("*").in("pedido_id", lote), 50),
@@ -157,6 +159,8 @@ export async function carregarBaseResultado(opts: {
       || (r.tags ?? []).some(t => t.toUpperCase().startsWith("TERCEIRIZADA"));
   }
   const pedidoPorNumero = new Map(pedidos.map(p => [String(p.numero), p]));
+  // Itens que existem hoje em cada pedido (mesma chave do calcularPedido).
+  const chavesValidas = new Set(pedidos.flatMap(p => (p.itens ?? []).map((it, idx) => `${p.id}:${String(it.id ?? idx)}`)));
   const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   const acc: Record<string, { valor: number; qtd: number; compras: Set<number> }> = {};
   // Item com linha de compra mas sem preço lançado — mostrado no dashboard.
@@ -164,15 +168,25 @@ export async function carregarBaseResultado(opts: {
   for (const ci of compraItens) {
     const preco = precoPor.get(ci.id);
     let chaveItem = ci.producao_item_id ? itemDoProd.get(ci.producao_item_id) : undefined;
-    // Linha de compra sem vínculo com o card: casa pelo nº do pedido + nome.
+    // O card pode apontar para um item que não existe mais no pedido: quando
+    // o pedido é ressincronizado (Calcme) ou os itens são editados, eles ganham
+    // id novo e a compra ficava presa no antigo -- o custo sumia do dashboard.
+    if (chaveItem && !chavesValidas.has(chaveItem)) chaveItem = undefined;
+    // Sem vínculo válido: casa pelo nº do pedido + código (SKU) e, se não
+    // achar, pelo nome do produto.
     if (!chaveItem && ci.pedido_numero) {
       const ped = pedidoPorNumero.get(String(ci.pedido_numero));
-      const alvo = norm(ci.produto_nome || "");
-      const idx = (ped?.itens ?? []).findIndex(it => {
-        const n = norm(it.nome || "");
-        return n && alvo && (n === alvo || n.startsWith(alvo) || alvo.startsWith(n));
-      });
-      if (ped && idx >= 0) chaveItem = `${ped.id}:${String(ped.itens![idx].id ?? idx)}`;
+      const itens = ped?.itens ?? [];
+      const sku = norm(ci.sku || "");
+      let idx = sku ? itens.findIndex(it => norm(it.codigoComposto || "") === sku) : -1;
+      if (idx < 0) {
+        const alvo = norm(ci.produto_nome || "");
+        idx = itens.findIndex(it => {
+          const n = norm(it.nome || "");
+          return n && alvo && (n === alvo || n.startsWith(alvo) || alvo.startsWith(n));
+        });
+      }
+      if (ped && idx >= 0) chaveItem = `${ped.id}:${String(itens[idx].id ?? idx)}`;
     }
     if (!chaveItem) continue;
     if (preco == null) {
