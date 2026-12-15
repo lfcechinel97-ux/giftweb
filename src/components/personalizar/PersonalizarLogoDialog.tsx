@@ -491,14 +491,37 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
   /** Conta-gotas: o clique na prévia apaga aquela cor da arte. */
   const apagarClique = (e: MouseEvent<HTMLImageElement>) => {
     if (!bitmapAtual || ocupado) return;
+    // A imagem é object-contain: desconta as faixas vazias em volta do desenho.
     const r = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * bitmapAtual.w;
-    const y = ((e.clientY - r.top) / r.height) * bitmapAtual.h;
+    const k = Math.min(r.width / bitmapAtual.w, r.height / bitmapAtual.h);
+    const ox = (r.width - bitmapAtual.w * k) / 2;
+    const oy = (r.height - bitmapAtual.h * k) / 2;
+    const x = (e.clientX - r.left - ox) / k;
+    const y = (e.clientY - r.top - oy) / k;
+    if (x < 0 || y < 0 || x >= bitmapAtual.w || y >= bitmapAtual.h) return;
     emCarga(async () => {
       const novo = await apagarNoPontoAsync(bitmapAtual, x, y);
       if (novo) setEdicoes((ed) => [...ed, novo]);
     });
   };
+
+  // Zoom da prévia da logo: aproxima para acertar o conta-gotas em cores
+  // pequenas que a remoção automática deixou. Mantém o centro ao aproximar.
+  const [zoomLogo, setZoomLogo] = useState(1);
+  const previaRef = useRef<HTMLDivElement>(null);
+  const mudarZoomLogo = (novo: number) => {
+    const el = previaRef.current;
+    const z = Math.min(6, Math.max(1, novo));
+    if (!el || z === zoomLogo) return;
+    const fx = (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth;
+    const fy = (el.scrollTop + el.clientHeight / 2) / el.scrollHeight;
+    setZoomLogo(z);
+    requestAnimationFrame(() => {
+      el.scrollLeft = fx * el.scrollWidth - el.clientWidth / 2;
+      el.scrollTop = fy * el.scrollHeight - el.clientHeight / 2;
+    });
+  };
+  useEffect(() => { setZoomLogo(1); }, [escolha, opcoes]);
 
   const escolherOpcao = (id: string) => {
     setEscolha(id);
@@ -696,18 +719,34 @@ export default function PersonalizarLogoDialog({ open, onOpenChange, produto, fo
                 <Secao titulo="Seu logotipo">
                   {previaLogo ? (
                     <>
-                      <div className="relative rounded-xl overflow-hidden border border-border bg-[repeating-conic-gradient(#b8bfc9_0%_25%,#d5dae1_0%_50%)] bg-[length:14px_14px] h-40 flex items-center justify-center p-2">
+                      <div className="relative rounded-xl overflow-hidden border border-border bg-[repeating-conic-gradient(#b8bfc9_0%_25%,#d5dae1_0%_50%)] bg-[length:14px_14px]">
                         <Carregando ativo={ocupado > 0} />
-                        <img
-                          src={previaLogo}
-                          alt="Sua logo"
-                          onClick={apagarClique}
-                          className="max-w-full max-h-full object-contain cursor-crosshair"
-                          draggable={false}
-                        />
+                        <div ref={previaRef} className={`overflow-auto overscroll-contain ${zoomLogo > 1 ? "h-56" : "h-40"} transition-[height]`}>
+                          <div className="p-2 box-border" style={{ width: `${zoomLogo * 100}%`, height: `${zoomLogo * 100}%` }}>
+                            <img
+                              src={previaLogo}
+                              alt="Sua logo"
+                              onClick={apagarClique}
+                              className="w-full h-full object-contain cursor-crosshair select-none"
+                              draggable={false}
+                            />
+                          </div>
+                        </div>
+                        {/* Zoom: + / − e o nível atual */}
+                        <div className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5 rounded-lg bg-white/95 border border-border shadow-sm p-0.5">
+                          <button type="button" aria-label="Diminuir zoom" disabled={zoomLogo <= 1} onClick={() => mudarZoomLogo(zoomLogo - 1)} className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-slate-100 disabled:opacity-35">
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button" aria-label="Voltar ao tamanho normal" onClick={() => mudarZoomLogo(1)} className="min-w-[34px] h-7 px-1 rounded-md text-[11px] font-semibold tabular-nums hover:bg-slate-100">
+                            {zoomLogo}x
+                          </button>
+                          <button type="button" aria-label="Aumentar zoom" disabled={zoomLogo >= 6} onClick={() => mudarZoomLogo(zoomLogo + 1)} className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-slate-100 disabled:opacity-35">
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <p className="flex items-center gap-1.5 text-xs text-muted-foreground mt-2">
-                        <Pipette className="w-3.5 h-3.5 shrink-0" /> Sobrou fundo (ou miolo de letra)? Clique nele acima: some aquela cor da logo toda.
+                        <Pipette className="w-3.5 h-3.5 shrink-0" /> Sobrou fundo (ou miolo de letra)? Clique nele acima: some aquela cor da logo toda. Use o + para aproximar.
                       </p>
                       <div className="flex gap-2 mt-2">
                         <button type="button" onClick={() => setEdicoes((ed) => ed.slice(0, -1))} disabled={!edicoes.length} className="flex-1 rounded-lg border border-border bg-white px-2 py-1.5 text-xs font-medium flex items-center justify-center gap-1 hover:bg-slate-50 disabled:opacity-40">

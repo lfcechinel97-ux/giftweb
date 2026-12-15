@@ -159,6 +159,10 @@ export const ESTILO_CATALOGO = `
   box-shadow:0 0 0 2px #fff inset,0 0 0 1px rgba(9,36,60,.22),0 1px 3px rgba(9,36,60,.20);
   transition:transform .15s}
 @media(hover:hover){.gwc-cores i:hover{transform:scale(1.18)}}
+.gwc-cores i{cursor:pointer}
+.gwc-cores i.sel{transform:scale(1.18);box-shadow:0 0 0 2px #fff inset,0 0 0 2px var(--navy-800),0 1px 3px rgba(9,36,60,.20)}
+.gwc-cores u{cursor:pointer}
+.gwc-cor-nome{font-size:11px;font-weight:700;color:var(--ink-2);margin-left:2px}
 .gwc-cores u{font-size:10.5px;color:var(--ink-2);text-decoration:none;font-weight:800;
   background:#eef2f7;border-radius:20px;padding:2px 6px;line-height:1.1}
 /* Preco e o elemento mais escaneado do card: maior, mais escuro e com o
