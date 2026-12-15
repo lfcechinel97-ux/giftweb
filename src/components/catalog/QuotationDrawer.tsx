@@ -66,8 +66,7 @@ function montarLinkWhatsApp(items: QuotationItem[], linkImagem?: string, linksAm
       ? [...linhas, `... e mais ${escondidos} ${escondidos === 1 ? "item" : "itens"} (estão na imagem do resumo)`]
       : linhas;
     // O link da imagem vem primeiro: o WhatsApp mostra a prévia do 1º link.
-    const comLogo = items.some((i) => i.personalizada) ? " e a minha logo" : "";
-    const imagem = linkImagem ? `Resumo do pedido com fotos${comLogo} (link vale 72h):\n${linkImagem}\n\n` : "";
+    const imagem = linkImagem ? `Resumo do pedido com a minha logo (link vale 72h):\n${linkImagem}\n\n` : "";
     return (
       `${imagem}Olá! Vim pelo site e gostaria de um orçamento destes brindes:\n\n${lista.join("\n\n")}\n\n${resumo}\n` +
       `Valores do site por faixa de quantidade, a confirmar com o consultor.`
@@ -100,9 +99,14 @@ const QuotationDrawer = () => {
   const [gerandoImagem, setGerandoImagem] = useState(false);
 
   const handleSendWhatsApp = async () => {
-    // Monta uma imagem com todos os itens (foto, cor, quantidade e valores),
-    // sobe e manda o link curto junto do texto -- com ou sem amostra virtual,
-    // para o vendedor ver o que foi pedido. A aba abre já no clique
+    // Sem amostra virtual: só o texto (nome, código, cor e valores) -- pelo
+    // nome o vendedor já acha o produto.
+    if (!items.some((i) => i.personalizada)) {
+      window.open(montarLinkWhatsApp(items), "_blank", "noopener,noreferrer");
+      return;
+    }
+    // Com amostra: monta uma imagem com todos os itens (foto, cor, quantidade e
+    // valores), sobe e manda o link curto junto do texto. A aba abre já no clique
     // (senão o navegador bloqueia o popup depois da espera).
     const aba = window.open("", "_blank");
     if (aba) aba.opener = null;

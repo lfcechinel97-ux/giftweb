@@ -8,6 +8,7 @@ import {
   ChevronDown, ChevronRight, Package, Loader2, RefreshCw, Search, Boxes, Phone, Layers, ShoppingBag, Clock, History,
   Tag, X, MessageSquare, Send, Camera, Video, CheckCircle2, Upload, Download, Paperclip, FileText,
   ArrowUpDown, Eye, EyeOff, Check, User, Copy, CreditCard, ListFilter,
+  ArrowLeft,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -3587,7 +3588,15 @@ export default function PCP() {
         >
           {detalhe && (
             <div className="grid grid-rows-[auto_1fr] max-h-[88vh]">
-              <DialogHeader className="px-6 py-4 border-b border-[var(--gw-border)] text-left">
+              <DialogHeader className="px-4 md:px-6 py-3 md:py-4 border-b border-[var(--gw-border)] text-left">
+                {/* Celular: o X do canto fica embaixo do assistente flutuante -- botão de voltar visível. */}
+                <button
+                  type="button"
+                  onClick={() => setDetalheId(null)}
+                  className="md:hidden -ml-1 mb-2 self-start inline-flex items-center gap-1 rounded-lg border border-[var(--gw-border)] bg-white px-2.5 py-1.5 text-[13px] font-semibold text-[var(--gw-primary)] active:bg-[var(--gw-surface-alt)]"
+                >
+                  <ArrowLeft className="h-4 w-4" /> Voltar
+                </button>
                 <DialogTitle className="flex items-center gap-3 pr-8 text-left">
                   {/* Número clicável: abre a página do pedido deste item. */}
                   <a

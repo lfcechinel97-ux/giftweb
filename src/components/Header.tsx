@@ -157,7 +157,7 @@ const Header = () => {
             <div className="container flex items-center gap-0 py-0">
               <Link
                 to="/produtos"
-                className="flex items-center gap-2 bg-secondary text-foreground px-5 py-3 rounded-[8px] my-1 text-[13px] font-bold uppercase hover:bg-navy-hover transition-colors duration-200 shrink-0"
+                className="flex items-center gap-2 bg-secondary text-foreground px-5 py-3 rounded-[8px] my-1 text-[13px] font-bold uppercase hover:bg-green-cta hover:text-white transition-colors duration-200 shrink-0"
               >
                 <Menu size={16} />
                 TODOS BRINDES

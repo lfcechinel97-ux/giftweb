@@ -88,6 +88,43 @@ if (typeof window !== "undefined") {
 }
 const usouToque = () => _usouToque;
 
+/**
+ * Foto de cada cor: o catálogo guarda só o nome/tom das bolinhas; a foto vem
+ * das variantes do products_cache com o mesmo prefixo de código. Busca uma
+ * vez por produto, só quando o cliente clica numa cor.
+ */
+const fotosPorCor = new Map<string, Promise<{ cor: string; img: string }[]>>();
+function buscarFotosPorCor(codigo: string) {
+  let r = fotosPorCor.get(codigo);
+  if (!r) {
+    r = (async () => {
+      const { data } = await supabase
+        .from("products_cache")
+        .select("cor,image_url")
+        .eq("codigo_prefixo", codigo)
+        .eq("ativo", true)
+        .not("image_url", "is", null);
+      return ((data ?? []) as { cor: string | null; image_url: string | null }[])
+        .filter((v) => v.cor && v.image_url)
+        .map((v) => ({ cor: norm(v.cor!).trim(), img: v.image_url! }));
+    })().catch(() => {
+      fotosPorCor.delete(codigo);
+      return [];
+    });
+    fotosPorCor.set(codigo, r);
+  }
+  return r;
+}
+/** "Azul Marinho" acha AZUL MARINHO; senão a primeira que começa igual (AZUL -> AZUL ROYAL). */
+function fotoDaCor(fotos: { cor: string; img: string }[], nome: string): string | null {
+  const n = norm(nome).trim();
+  return (
+    fotos.find((f) => f.cor === n)?.img ??
+    fotos.find((f) => f.cor.startsWith(n) || n.startsWith(f.cor))?.img ??
+    null
+  );
+}
+
 /** Unitario do item para a quantidade atual, ou null se nao ha degrau para ela. */
 const unitarioDoItem = (i: ItemCarrinho): number | null => {
   if (!i.faixas) return null;
@@ -125,10 +162,27 @@ const Card = memo(function Card({
   // (dá pra deixar parado na 2ª foto, com as cores, e tirar print).
   const [escolheu, setEscolheu] = useState(false);
   const temSegunda = !!p.imagem_secundaria_url;
+  // Cor escolhida na bolinha: troca a foto do card pela daquela cor.
+  const [corSel, setCorSel] = useState<number | null>(null);
+  const [fotoCor, setFotoCor] = useState<string | null>(null);
+  const [todasCores, setTodasCores] = useState(false);
+  const corPedida = useRef<number | null>(null);
   const alternar = (e: React.MouseEvent) => {
     e.stopPropagation();
     setEscolheu(true);
+    corPedida.current = null;
+    setCorSel(null);
+    setFotoCor(null);
     setMostrandoAlt((v) => !v);
+  };
+  const escolherCor = async (i: number) => {
+    if (corSel === i) { corPedida.current = null; setCorSel(null); setFotoCor(null); return; }
+    setCorSel(i);
+    corPedida.current = i;
+    setEscolheu(true);
+    const img = fotoDaCor(await buscarFotosPorCor(p.codigo), p.cores[i].n);
+    // Só aplica se o cliente não clicou em outra cor enquanto buscava.
+    if (corPedida.current === i) setFotoCor(img);
   };
   const passo = passoDaQuantidade(p);
 
@@ -150,7 +204,7 @@ const Card = memo(function Card({
             src={p.imagem_url}
             alt={p.nome}
             loading="lazy"
-            style={{ opacity: mostrandoAlt ? 0 : 1 }}
+            style={{ opacity: mostrandoAlt || fotoCor ? 0 : 1 }}
           />
         )}
         {temSegunda && (
@@ -159,9 +213,10 @@ const Card = memo(function Card({
             src={p.imagem_secundaria_url!}
             alt=""
             loading="lazy"
-            style={{ opacity: mostrandoAlt ? 1 : 0 }}
+            style={{ opacity: mostrandoAlt && !fotoCor ? 1 : 0 }}
           />
         )}
+        {fotoCor && <img className="f2" src={fotoCor} alt={p.nome} style={{ opacity: 1 }} />}
         {temSegunda && (
           <button
             type="button"
@@ -185,10 +240,24 @@ const Card = memo(function Card({
         </div>
         {p.cores?.length >= 2 && (
           <div className="gwc-cores">
-            {p.cores.slice(0, MAX_BOLINHAS).map((c, i) => (
-              <i key={i} title={c.n} style={{ background: corCss(c.h) }} />
+            {p.cores.slice(0, todasCores ? undefined : MAX_BOLINHAS).map((c, i) => (
+              <i
+                key={i}
+                title={c.n}
+                role="button"
+                tabIndex={0}
+                aria-label={`Ver na cor ${c.n}`}
+                aria-pressed={corSel === i}
+                className={corSel === i ? "sel" : undefined}
+                onClick={() => void escolherCor(i)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void escolherCor(i); } }}
+                style={{ background: corCss(c.h) }}
+              />
             ))}
-            {p.cores.length > MAX_BOLINHAS && <u>+{p.cores.length - MAX_BOLINHAS}</u>}
+            {p.cores.length > MAX_BOLINHAS && !todasCores && (
+              <u role="button" tabIndex={0} onClick={() => setTodasCores(true)} aria-label="Ver todas as cores">+{p.cores.length - MAX_BOLINHAS}</u>
+            )}
+            {corSel !== null && <span className="gwc-cor-nome">{p.cores[corSel].n}</span>}
           </div>
         )}
         {faixas ? (
