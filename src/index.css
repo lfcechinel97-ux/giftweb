@@ -450,3 +450,46 @@ input[type="range"]::-moz-range-thumb {
     font-size: 16px !important;
   }
 }
+
+/* Banner "Veja sua logo no produto" (BannerAmostraVirtual.tsx). Mesma
+   proporção do banner antigo em imagem; tudo em cqw (largura do banner)
+   para o texto continuar HTML nítido em qualquer tela. */
+.amv { display: block; width: 100%; container-type: inline-size; font-family: 'Manrope', system-ui, sans-serif; }
+.amv-banner {
+  position: relative; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: center;
+  width: 100%; aspect-ratio: 1970 / 582; overflow: hidden; isolation: isolate;
+  border: 1px solid #c9f1d6; border-radius: 3.8cqw;
+  background:
+    radial-gradient(ellipse at 88% 78%, rgba(177, 245, 196, .72), transparent 43%),
+    linear-gradient(105deg, #f4fff7 0%, #edfff2 52%, #e5fbea 100%);
+  color: #101d2c; text-align: left;
+}
+.amv-banner::before {
+  content: ""; position: absolute; z-index: -1; width: 62%; height: 150%; right: 15%; bottom: -112%;
+  border-radius: 50%; background: rgba(173, 242, 191, .34); transform: rotate(-13deg);
+}
+.amv-copy { position: relative; z-index: 2; display: block; min-width: 0; padding: 0 1cqw 0 3.6cqw; }
+.amv-linha { display: flex; align-items: center; gap: 1.6cqw; min-width: 0; }
+.amv-icone { flex: 0 0 6.2cqw; width: 6.2cqw; height: 6.2cqw; color: #16b957; }
+.amv-divisor { flex: 0 0 2px; width: 2px; height: 7cqw; background: #bfeccc; }
+.amv-titulo {
+  display: block; font-size: 3.7cqw; line-height: 1; letter-spacing: -0.1cqw; font-weight: 800;
+  white-space: nowrap; color: #101d2c;
+}
+.amv-sub {
+  display: block; margin: 0.8cqw 0 0 9.5cqw; max-width: 50cqw; color: #536171;
+  font-size: 2.35cqw; line-height: 1.42; font-weight: 500;
+}
+.amv-gratis {
+  display: inline-flex; align-items: center; gap: 0.9cqw; margin: 2cqw 0 0 9.5cqw; padding: 1.25cqw 2.3cqw;
+  border-radius: 999px; background: linear-gradient(100deg, #18c45d, #079b49); color: #fff;
+  font-size: 2.2cqw; line-height: 1; font-weight: 800; transition: filter .2s;
+}
+.amv-gratis svg { width: 2.6cqw; height: 2.6cqw; }
+.amv-produtos {
+  position: relative; display: flex; align-items: center; justify-content: center; align-self: stretch;
+  min-width: 0; padding: 1cqw 1.8cqw 1cqw 0; pointer-events: none;
+}
+.amv-produtos img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; transition: transform .25s; }
+.group:hover .amv-gratis { filter: brightness(1.06); }
+.group:hover .amv-produtos img { transform: scale(1.03); }
